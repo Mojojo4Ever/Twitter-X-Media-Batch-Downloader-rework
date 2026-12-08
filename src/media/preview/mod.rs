@@ -538,6 +538,37 @@ fn worker(
     }
 }
 
+#[cfg(not(windows))]
+fn worker(
+    receiver: mpsc::Receiver<Command>,
+    ui: crate::ui::runtime::Weak<AppWindow>,
+    generation: Arc<AtomicU64>,
+    _wake_sender: mpsc::Sender<Command>,
+) {
+    for command in receiver {
+        match command {
+            Command::Shutdown => break,
+            Command::Start {
+                generation: current,
+                index,
+                ..
+            } => post(
+                &ui,
+                &generation,
+                &Arc::new(Mailbox::default()),
+                Packet {
+                    generation: current,
+                    index,
+                    state: PlaybackState::default(),
+                    frame: None,
+                    error: Some("Inline video playback requires Windows.".into()),
+                },
+            ),
+            _ => {}
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -710,36 +741,5 @@ mod tests {
         runtime::pump(&ctx);
         assert!(Arc::ptr_eq(&playback.get_frame().unwrap(), &next));
         assert_eq!(playback.get_frame_count(), 2);
-    }
-}
-
-#[cfg(not(windows))]
-fn worker(
-    receiver: mpsc::Receiver<Command>,
-    ui: crate::ui::runtime::Weak<AppWindow>,
-    generation: Arc<AtomicU64>,
-    _wake_sender: mpsc::Sender<Command>,
-) {
-    for command in receiver {
-        match command {
-            Command::Shutdown => break,
-            Command::Start {
-                generation: current,
-                index,
-                ..
-            } => post(
-                &ui,
-                &generation,
-                &Arc::new(Mailbox::default()),
-                Packet {
-                    generation: current,
-                    index,
-                    state: PlaybackState::default(),
-                    frame: None,
-                    error: Some("Inline video playback requires Windows.".into()),
-                },
-            ),
-            _ => {}
-        }
     }
 }
