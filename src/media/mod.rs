@@ -1,3 +1,4 @@
+pub(crate) mod candidates;
 pub(crate) mod changes;
 pub(crate) mod identity;
 pub(crate) mod images;

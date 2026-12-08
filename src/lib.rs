@@ -1,5 +1,6 @@
 pub(crate) mod accounts;
 pub(crate) mod app;
+pub(crate) mod config;
 pub(crate) mod download;
 pub(crate) mod extractor;
 pub(crate) mod fetch;
