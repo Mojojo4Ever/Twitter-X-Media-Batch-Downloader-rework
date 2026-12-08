@@ -315,17 +315,94 @@ pub struct DownloadSummary {
     pub progress: f32,
 }
 
-pub fn load_settings() -> AppSettings {
-    settings_path()
-        .and_then(|path| fs::read(path).ok())
-        .and_then(|data| serde_json::from_slice(&data).ok())
+/// Set when the settings file exists but could not be read or moved aside.
+/// Saving is then refused for the rest of the session so the user's file,
+/// which may hold their auth tokens, is never replaced by defaults.
+static SETTINGS_SAVE_BLOCKED: AtomicBool = AtomicBool::new(false);
+
+/// Loads the settings and returns a message for the user when the saved file
+/// could not be used.
+pub fn load_settings() -> (AppSettings, Option<String>) {
+    let Some(path) = settings_path() else {
+        return (AppSettings::default(), None);
+    };
+    let (settings, problem) = load_settings_from(&path);
+    let message = match problem {
+        None => None,
+        Some(SettingsProblem::Recovered { backup, error }) => {
+            crate::platform::logging::error(format!(
+                "Settings file could not be parsed ({error}); kept it as {}",
+                backup.display()
+            ));
+            Some(format!(
+                "Your settings file was damaged, so defaults are in use. The old file was kept as {}.",
+                backup.display()
+            ))
+        }
+        Some(SettingsProblem::Unusable(error)) => {
+            SETTINGS_SAVE_BLOCKED.store(true, Ordering::Relaxed);
+            crate::platform::logging::error(format!(
+                "Settings file could not be used ({error}); settings will not be saved this session"
+            ));
+            Some(format!(
+                "Could not read your settings file ({error}). Defaults are in use and changes will not be saved until the app restarts."
+            ))
+        }
+    };
+    (settings, message)
+}
+
+#[derive(Debug)]
+enum SettingsProblem {
+    /// The file did not parse and was renamed to `backup`.
+    Recovered { backup: PathBuf, error: String },
+    /// The file exists but could not be read, or could not be moved aside.
+    Unusable(String),
+}
+
+fn load_settings_from(path: &Path) -> (AppSettings, Option<SettingsProblem>) {
+    let data = match fs::read(path) {
+        Ok(data) => data,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            return (AppSettings::default(), None);
+        }
+        Err(error) => {
+            return (
+                AppSettings::default(),
+                Some(SettingsProblem::Unusable(error.to_string())),
+            );
+        }
+    };
+    let error = match serde_json::from_slice(&data) {
+        Ok(settings) => return (settings, None),
+        Err(error) => error.to_string(),
+    };
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
         .unwrap_or_default()
+        .as_secs();
+    let backup = path.with_extension(format!("json.corrupt-{stamp}"));
+    let problem = match fs::rename(path, &backup) {
+        Ok(()) => SettingsProblem::Recovered { backup, error },
+        Err(rename) => SettingsProblem::Unusable(format!(
+            "{error}; could not move it aside: {rename}"
+        )),
+    };
+    (AppSettings::default(), Some(problem))
 }
 
 pub fn save_settings(settings: AppSettings) -> bool {
+    if SETTINGS_SAVE_BLOCKED.load(Ordering::Relaxed) {
+        return false;
+    }
     let Some(path) = settings_path() else {
         return false;
     };
+    save_settings_to(&path, settings)
+}
+
+fn save_settings_to(path: &Path, settings: AppSettings) -> bool {
+    let path = path.to_path_buf();
     let Some(parent) = path.parent() else {
         return false;
     };
@@ -3893,6 +3970,63 @@ mod metadata_download_tests {
                 .all(|item| item.status == "Saved" && Path::new(&item.saved_path).is_file())
         );
         task.abort();
+    }
+}
+
+#[cfg(test)]
+mod settings_file_tests {
+    use super::*;
+    use crate::download::saved_files::tests::Fixture;
+
+    #[test]
+    fn a_missing_settings_file_gives_defaults_without_a_problem() {
+        let fixture = Fixture::new();
+        let (settings, problem) = load_settings_from(&fixture.0.join("config.json"));
+        assert!(problem.is_none());
+        assert!(settings.auth_token.is_empty());
+    }
+
+    #[test]
+    fn saved_settings_load_back() {
+        let fixture = Fixture::new();
+        let path = fixture.0.join("config.json");
+        let settings = AppSettings {
+            auth_token: "a".repeat(40),
+            ..AppSettings::default()
+        };
+        assert!(save_settings_to(&path, settings));
+        let (loaded, problem) = load_settings_from(&path);
+        assert!(problem.is_none());
+        assert_eq!(loaded.auth_token, "a".repeat(40));
+    }
+
+    #[test]
+    fn a_damaged_settings_file_is_kept_aside_instead_of_overwritten() {
+        let fixture = Fixture::new();
+        let path = fixture.0.join("config.json");
+        let damaged = br#"{"auth_token": "kept-token", "download_path": "#;
+        fs::write(&path, damaged).unwrap();
+
+        let (settings, problem) = load_settings_from(&path);
+        assert!(settings.auth_token.is_empty(), "defaults are used");
+        let Some(SettingsProblem::Recovered { backup, .. }) = problem else {
+            panic!("expected the damaged file to be recovered, got {problem:?}");
+        };
+        assert!(!path.exists(), "the damaged file was moved, not left in place");
+        assert_eq!(fs::read(&backup).unwrap(), damaged, "its bytes are kept intact");
+
+        // Saving defaults afterwards must not touch the kept copy.
+        assert!(save_settings_to(&path, settings));
+        assert_eq!(fs::read(&backup).unwrap(), damaged);
+    }
+
+    #[test]
+    fn a_settings_file_with_wrong_value_types_is_also_kept() {
+        let fixture = Fixture::new();
+        let path = fixture.0.join("config.json");
+        fs::write(&path, br#"{"auth_token": 42}"#).unwrap();
+        let (_, problem) = load_settings_from(&path);
+        assert!(matches!(problem, Some(SettingsProblem::Recovered { .. })));
     }
 }
 
