@@ -1195,22 +1195,8 @@ async fn download_attempt(
             .detail();
         reporter.detail(detail);
     }
-    // Atomically reserve .part files so parallel downloads with identical
-    // filename templates cannot write to the same destination.
-    let (output_path, part_path, mut file) = loop {
-        let output_path = output_dir.join(media_filename(item, index, output_dir, filename_format));
-        let part_path = part_file(&output_path);
-        match tokio::fs::OpenOptions::new()
-            .create_new(true)
-            .write(true)
-            .open(&part_path)
-            .await
-        {
-            Ok(file) => break (output_path, part_path, file),
-            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
-            Err(error) => return Err(DownloadError::Failed(error.to_string())),
-        }
-    };
+    let (output_path, part_path, mut file) =
+        reserve(item, output_dir, index, filename_format).await?;
     // The first chunk is always shown; later ones at most every 60 ms.
     let mut last_progress: Option<std::time::Instant> = None;
     let mut stream = response.bytes_stream();
@@ -1291,6 +1277,41 @@ async fn download_attempt(
     Ok(output_path)
 }
 
+/// Picks the file name for `item` and reserves it by creating its `.part`
+/// file, so parallel downloads with the same name template never share a
+/// destination. Returns the final path, the `.part` path and the open file.
+async fn reserve(
+    item: &MediaCandidate,
+    directory: &Path,
+    index: usize,
+    format: &str,
+) -> Result<(PathBuf, PathBuf, tokio::fs::File), DownloadError> {
+    loop {
+        let output = directory.join(media_filename(item, index, directory, format));
+        let part = part_file(&output);
+        match tokio::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&part)
+            .await
+        {
+            Ok(file) => {
+                // Another download may have finished under this name after it
+                // was picked: its `.part` is gone, so creating ours succeeded,
+                // and renaming ours later would overwrite its file.
+                if tokio::fs::try_exists(&output).await.unwrap_or(false) {
+                    drop(file);
+                    let _ = tokio::fs::remove_file(&part).await;
+                    continue;
+                }
+                return Ok((output, part, file));
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(error) => return Err(DownloadError::Failed(error.to_string())),
+        }
+    }
+}
+
 async fn download_text(
     item: &MediaCandidate,
     directory: &Path,
@@ -1302,20 +1323,7 @@ async fn download_text(
     if cancel.load(Ordering::Relaxed) {
         return Err(DownloadError::Cancelled);
     }
-    let (output, part, mut file) = loop {
-        let output = directory.join(media_filename(item, index, directory, format));
-        let part = part_file(&output);
-        match tokio::fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&part)
-            .await
-        {
-            Ok(file) => break (output, part, file),
-            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
-            Err(error) => return Err(DownloadError::Failed(error.to_string())),
-        }
-    };
+    let (output, part, mut file) = reserve(item, directory, index, format).await?;
     let bytes = format!("{}\n", item.tweet_text).into_bytes();
     let result = async {
         file.write_all(&bytes).await?;
@@ -2185,6 +2193,61 @@ mod text_tests {
                 .to_string_lossy()
                 .ends_with(".part")
         }));
+    }
+}
+
+#[cfg(test)]
+mod reservation_tests {
+    use super::*;
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 8)]
+    async fn simultaneous_downloads_with_one_name_never_overwrite_each_other() {
+        let fixture = crate::download::saved_files::tests::Fixture::new();
+        let client = reqwest::Client::new();
+        let downloads = (0..40).map(|number| {
+            let item = MediaCandidate {
+                media_type: "text".into(),
+                username: "same".into(),
+                tweet_text: format!("post {number}"),
+                ..Default::default()
+            };
+            let (client, folder) = (client.clone(), fixture.0.clone());
+            tokio::spawn(async move {
+                download_one(
+                    &client,
+                    &item,
+                    &folder,
+                    "same",
+                    crate::download::progress::Progress::recording().0,
+                    Arc::new(AtomicBool::new(false)),
+                    0,
+                )
+                .await
+                .unwrap()
+            })
+        });
+        let mut paths = HashSet::new();
+        for download in downloads.collect::<Vec<_>>() {
+            assert!(
+                paths.insert(download.await.unwrap()),
+                "two downloads shared a file"
+            );
+        }
+        let mut texts = paths
+            .iter()
+            .map(|path| std::fs::read_to_string(path).unwrap())
+            .collect::<Vec<_>>();
+        texts.sort();
+        let mut expected = (0..40)
+            .map(|number| {
+                format!(
+                    "post {number}
+"
+                )
+            })
+            .collect::<Vec<_>>();
+        expected.sort();
+        assert_eq!(texts, expected, "a file was overwritten");
     }
 }
 
