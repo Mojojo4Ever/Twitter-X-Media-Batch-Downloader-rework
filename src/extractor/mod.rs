@@ -11,6 +11,7 @@ mod operations;
 mod parse;
 pub(crate) mod pool;
 mod session;
+mod sessions;
 mod signer;
 
 pub use error::{ErrorKind, ExtractError, Result};
@@ -91,32 +92,34 @@ impl Request {
     }
 }
 
-/// A reusable extractor. One signed-in X session is cached per auth token and
-/// refreshed every three hours, mirroring the former worker's behaviour.
+/// How long a session is used before it is rebuilt, as the former worker did.
+const SESSION_LIFETIME: Duration = Duration::from_secs(3 * 3600);
+
+/// A reusable extractor. One signed-in X session is kept per auth token, up to
+/// [`sessions::CAPACITY`] tokens, and rebuilt after [`SESSION_LIFETIME`].
 pub struct Runtime {
     data_dir: PathBuf,
-    session: Option<(String, Instant, Session)>,
+    sessions: sessions::Sessions<Session>,
 }
 impl Runtime {
     pub fn new(data_dir: PathBuf) -> Self {
         Self {
             data_dir,
-            session: None,
+            sessions: sessions::Sessions::new(sessions::CAPACITY),
         }
     }
     pub async fn execute(&mut self, mut request: Request) -> Result<Value> {
         request.validate()?;
-        if self.session.as_ref().is_none_or(|(token, expiry, _)| {
-            *token != request.auth_token || Instant::now() >= *expiry
-        }) {
+        let now = Instant::now();
+        if self.sessions.get(&request.auth_token, now).is_none() {
             let session = Session::new(&request.auth_token, &self.data_dir).await?;
-            self.session = Some((
-                request.auth_token.clone(),
-                Instant::now() + Duration::from_secs(3 * 3600),
-                session,
-            ));
+            self.sessions
+                .insert(&request.auth_token, now + SESSION_LIFETIME, session);
         }
-        let (_, _, session) = self.session.as_mut().expect("session initialized");
+        let session = self
+            .sessions
+            .get(&request.auth_token, now)
+            .expect("session initialized");
         match tokio::time::timeout(Duration::from_secs(300), extract::run(session, &request)).await
         {
             Ok(Ok(data)) => Ok(data),

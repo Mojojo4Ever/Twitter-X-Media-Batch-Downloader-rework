@@ -1,8 +1,14 @@
 //! The app's shared extractor.
 //!
 //! One [`Runtime`] is reused across requests and rebuilt when the configured
-//! proxy changes. Requests wait their turn for it, so pages are fetched one at
-//! a time across the whole app.
+//! proxy changes. It keeps a session per auth_token, so token rotation does
+//! not rebuild sessions.
+//!
+//! Requests wait their turn for it, so pages are fetched one at a time across
+//! the whole app, whichever token they use. This is deliberate: X limits
+//! requests per account and per network, and parallel fetches from one IP
+//! risk the IP being blocked for every token. Pacing between pages is set in
+//! `fetch::pacing`.
 use crate::download::engine::ExtractionOptions;
 use crate::extractor::{self, Runtime};
 use crate::fetch::error::FetchError;

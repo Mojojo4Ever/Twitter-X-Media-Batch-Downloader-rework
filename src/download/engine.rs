@@ -786,16 +786,9 @@ pub async fn download_all(
         }
         reporter.status("Downloading media…", progress);
         reporter.detail(detail);
-        if paged {
-            row_updates.push(candidates[index].clone());
-        }
+        row_updates.push(candidates[index].clone());
         if finished % 8 == 0 || finished == total {
-            let updated = if paged {
-                std::mem::take(&mut row_updates)
-            } else {
-                candidates.clone()
-            };
-            reporter.report(Event::Rows(updated));
+            reporter.report(Event::ChangedRows(std::mem::take(&mut row_updates)));
         }
     }
     let progress = if cancelled {
@@ -807,12 +800,13 @@ pub async fn download_all(
         let mut state = backend.lock().unwrap_or_else(|e| e.into_inner());
         state.candidates = candidates.clone();
     }
-    let updated_candidates = if paged {
-        row_updates
+    if paged {
+        reporter.report(Event::ChangedRows(row_updates));
     } else {
-        candidates.clone()
-    };
-    reporter.report(Event::Rows(updated_candidates));
+        // One full refresh at the end also shows rows whose saved file went
+        // missing before the download started.
+        reporter.report(Event::Rows(candidates.clone()));
+    }
     reporter.report(Event::Progress(progress));
     let message = if cancelled {
         format!("Download cancelled · {success} of {total} files saved.")
@@ -1818,6 +1812,7 @@ mod quality_tests {
             candidates: items.clone(),
             ..Default::default()
         }));
+        let (reporter, events) = crate::download::progress::Progress::recording();
         let result = download_all(
             items,
             "all",
@@ -1833,7 +1828,7 @@ mod quality_tests {
             false,
             crate::download::gifs::Options::default(),
             backend.clone(),
-            crate::download::progress::Progress::recording().0,
+            reporter,
             Arc::new(AtomicBool::new(false)),
             crate::download::policy::Options::default(),
         )
@@ -1841,6 +1836,24 @@ mod quality_tests {
         task.await.unwrap();
         assert_eq!(result.progress, 100.0);
         assert!(seen.load(Ordering::Acquire) > 5 && seen.load(Ordering::Acquire) <= 8);
+        // While downloading, only changed rows are sent: each file once, in
+        // batches of 8, and one full refresh at the end.
+        use crate::download::progress::Event;
+        let events = events.lock().unwrap();
+        let patches = events
+            .iter()
+            .filter_map(|event| match event {
+                Event::ChangedRows(rows) => Some(rows.len()),
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(patches, [8, 4]);
+        let full = events
+            .iter()
+            .filter(|event| matches!(event, Event::Rows(_)))
+            .count();
+        assert_eq!(full, 1);
+        assert!(matches!(events.last(), Some(Event::Progress(100.0))));
         let paths = backend
             .lock()
             .unwrap()
