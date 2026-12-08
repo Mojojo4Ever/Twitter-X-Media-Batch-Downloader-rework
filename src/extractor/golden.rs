@@ -109,3 +109,15 @@ fn golden_search_accounts() {
         }),
     );
 }
+
+#[test]
+fn golden_errors() {
+    let bodies = fixture("errors.json");
+    let mut output = serde_json::Map::new();
+    for (name, body) in bodies.as_object().unwrap() {
+        let classified = super::session::classify_errors(body)
+            .map(|(kind, message)| json!({ "kind": format!("{kind:?}"), "message": message }));
+        output.insert(name.clone(), json!(classified));
+    }
+    check("errors", Value::Object(output));
+}

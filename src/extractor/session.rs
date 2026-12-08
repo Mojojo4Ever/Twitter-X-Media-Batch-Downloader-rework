@@ -489,7 +489,7 @@ fn search_error(mut error: ExtractError) -> ExtractError {
     }
     error
 }
-fn classify_errors(body: &Value) -> Option<(ErrorKind, String)> {
+pub(super) fn classify_errors(body: &Value) -> Option<(ErrorKind, String)> {
     let errors = body["errors"].as_array().filter(|v| !v.is_empty())?;
     for error in errors {
         let message = string(&error["message"]);

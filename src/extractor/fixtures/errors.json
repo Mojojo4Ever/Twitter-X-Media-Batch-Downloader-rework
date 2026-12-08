@@ -1,0 +1,19 @@
+{
+  "auth_message": { "errors": [ { "message": "Could not authenticate you.", "code": 999 } ] },
+  "auth_code_89": { "errors": [ { "message": "Invalid or expired token.", "code": 89 } ] },
+  "auth_code_as_text": { "errors": [ { "message": "Bad token", "code": "32" } ] },
+  "locked": { "errors": [ { "message": "To protect our users from spam, your account is temporarily locked.", "code": 1 } ] },
+  "locked_code": { "errors": [ { "message": "x", "code": 326 } ] },
+  "suspended": { "errors": [ { "message": "User has been suspended.", "code": 63 } ] },
+  "rate_limited": { "errors": [ { "message": "Rate limit exceeded", "code": 88 } ] },
+  "timeout": { "errors": [ { "message": "Timeout: Unspecified", "code": 29 } ] },
+  "server_source": { "errors": [ { "message": "Internal", "source": "Server" } ] },
+  "first_known_wins": { "errors": [ { "message": "Something odd" }, { "message": "Rate limit exceeded" } ] },
+  "unknown": { "errors": [ { "message": "Something odd", "code": 7 }, { "message": "Also odd" } ] },
+  "no_message": { "errors": [ { "code": 7 } ] },
+  "not_objects": { "errors": [ "text", 5 ] },
+  "long": { "errors": [ { "message": "0123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789ENDING" } ] },
+  "empty": { "errors": [] },
+  "missing": { "data": {} },
+  "not_an_array": { "errors": { "message": "Rate limit exceeded" } }
+}
