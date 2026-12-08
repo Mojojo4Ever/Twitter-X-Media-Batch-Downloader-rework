@@ -4,4 +4,5 @@ pub(crate) mod palette;
 pub(crate) mod preferences;
 pub(crate) mod settings;
 mod startup;
+mod wiring;
 pub use startup::run;
