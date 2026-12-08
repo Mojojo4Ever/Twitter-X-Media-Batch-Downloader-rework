@@ -7,15 +7,15 @@ use crate::i18n;
 use crate::platform::logging as session_log;
 use std::sync::atomic::Ordering;
 
-use super::Shared;
+use super::Handles;
 use crate::app::fetch::{
     current_profile_from_ui, empty_media_model, same_extraction_filters, spawn_extraction,
 };
 use crate::app::notifications::show_toast;
 
 /// Starting, continuing and cancelling a fetch, and exporting its JSON.
-pub(in crate::app) fn extraction(app: &AppWindow, shared: &Shared) {
-    let Shared {
+pub(in crate::app) fn extraction(app: &AppWindow, shared: &Handles) {
+    let Handles {
         ui,
         backend,
         history,

@@ -12,15 +12,17 @@ struct Job {
 thread_local! { static JOBS: RefCell<VecDeque<Job>> = const { RefCell::new(VecDeque::new()) }; }
 
 fn runner(
-    ui: crate::ui::runtime::Weak<AppWindow>,
+    handles: crate::app::Handles,
     options: downloader::ExtractionOptions,
     profile: downloader::ExtractionProfile,
-    backend: Arc<Mutex<downloader::BackendState>>,
-    history: Arc<Mutex<Vec<downloader::HistoryEntry>>>,
-    _filter: Arc<Mutex<(String, bool)>>,
-    _cancel: Arc<AtomicBool>,
     complete: Option<CompletionFn>,
 ) {
+    let crate::app::Handles {
+        ui,
+        backend,
+        history,
+        ..
+    } = handles;
     JOBS.with_borrow_mut(|jobs| {
         jobs.push_back(Job {
             options,
@@ -124,10 +126,13 @@ fn fixture() -> (AppWindow, Arc<Mutex<downloader::BackendState>>) {
     });
     register_context(
         &app,
-        backend.clone(),
-        history,
-        filter,
-        cancel,
+        crate::app::Handles {
+            ui: app.as_weak(),
+            backend: backend.clone(),
+            history,
+            history_filter: filter,
+            cancel,
+        },
         runner,
         State::default(),
         None,
@@ -346,10 +351,13 @@ fn single_options_do_not_replace_a_dormant_history_batch_profile() {
     };
     register_context(
         &app,
-        Arc::new(Mutex::new(Default::default())),
-        Arc::new(Mutex::new(Vec::new())),
-        Arc::new(Mutex::new((String::new(), false))),
-        Arc::new(AtomicBool::new(false)),
+        crate::app::Handles {
+            ui: app.as_weak(),
+            backend: Arc::new(Mutex::new(Default::default())),
+            history: Arc::new(Mutex::new(Vec::new())),
+            history_filter: Arc::new(Mutex::new((String::new(), false))),
+            cancel: Arc::new(AtomicBool::new(false)),
+        },
         runner,
         state,
         None,
@@ -408,10 +416,13 @@ fn deferred_history_loading_preserves_saved_batch_links_and_uses_summary_counts(
     };
     register_context(
         &app,
-        Arc::new(Mutex::new(downloader::BackendState::default())),
-        Arc::new(Mutex::new(vec![header])),
-        Arc::new(Mutex::new((String::new(), false))),
-        Arc::new(AtomicBool::new(false)),
+        crate::app::Handles {
+            ui: app.as_weak(),
+            backend: Arc::new(Mutex::new(downloader::BackendState::default())),
+            history: Arc::new(Mutex::new(vec![header])),
+            history_filter: Arc::new(Mutex::new((String::new(), false))),
+            cancel: Arc::new(AtomicBool::new(false)),
+        },
         runner,
         initial,
         None,
@@ -462,10 +473,13 @@ async fn resuming_a_stored_batch_loads_its_real_cursor_response_before_starting_
     JOBS.with_borrow_mut(VecDeque::clear);
     register_context(
         &app,
-        Arc::new(Mutex::new(downloader::BackendState::default())),
-        Arc::new(Mutex::new(headers)),
-        Arc::new(Mutex::new((String::new(), false))),
-        Arc::new(AtomicBool::new(false)),
+        crate::app::Handles {
+            ui: app.as_weak(),
+            backend: Arc::new(Mutex::new(downloader::BackendState::default())),
+            history: Arc::new(Mutex::new(headers)),
+            history_filter: Arc::new(Mutex::new((String::new(), false))),
+            cancel: Arc::new(AtomicBool::new(false)),
+        },
         runner,
         initial,
         None,

@@ -280,11 +280,7 @@ impl Desktop {
                                                     label,
                                                     value,
                                                     "YYYY-MM-DD",
-                                                    Vec2::new(
-                                                        field_width,
-                                                        appearance::CONTROL_HEIGHT,
-                                                    ),
-                                                    false,
+                                                    field_width,
                                                 )
                                                 .changed();
                                         });

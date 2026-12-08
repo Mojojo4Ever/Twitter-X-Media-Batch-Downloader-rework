@@ -2445,10 +2445,12 @@ impl MediaResults {
             .unwrap_or_default()
     }
 }
+/// Whether every row a filter shows is selected: (selection, rows, filter).
+type AllSelected = dyn Fn(ModelRc<i32>, ModelRc<MediaItem>, String) -> bool;
 #[derive(Default)]
 pub struct MediaSelectionData {
     pub indices: ModelRc<i32>,
-    pub all_selected: Handler<dyn Fn(ModelRc<i32>, ModelRc<MediaItem>, String) -> bool>,
+    pub all_selected: Handler<AllSelected>,
     pub toggle: Handler<dyn Fn(i32)>,
     pub select_range: Handler<dyn Fn(ModelRc<MediaItem>, i32, i32)>,
     pub toggle_filter: Handler<dyn Fn(String)>,

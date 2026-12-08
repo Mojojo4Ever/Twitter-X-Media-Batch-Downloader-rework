@@ -1,3 +1,4 @@
+use crate::ui::components::controls::SliderRange;
 use crate::ui::components::dialog::child;
 use crate::ui::components::icon_button::IconStyle;
 use crate::ui::*;
@@ -578,12 +579,12 @@ impl Desktop {
                     (position + 1 < items.row_count()).then_some(position + 1),
                 ),
             ] {
-                if let Some(next) = next {
-                    if ctx.input_mut(|input| input.consume_key(egui::Modifiers::NONE, key)) {
-                        let index = items.row_data(next).unwrap().media_index;
-                        app.set_selected_media_index(index);
-                        app.invoke_load_media_preview(index);
-                    }
+                if let Some(next) = next
+                    && ctx.input_mut(|input| input.consume_key(egui::Modifiers::NONE, key))
+                {
+                    let index = items.row_data(next).unwrap().media_index;
+                    app.set_selected_media_index(index);
+                    app.invoke_load_media_preview(index);
                 }
             }
             if !ctx.egui_wants_keyboard_input()
@@ -684,8 +685,10 @@ impl Desktop {
                 seek,
                 "Playback position",
                 &mut value,
-                playback.get_duration().max(1.0),
-                0.1,
+                SliderRange {
+                    maximum: playback.get_duration().max(1.0),
+                    step: 0.1,
+                },
                 playback.get_ready() && playback.get_can_seek(),
             )
             .changed()
@@ -757,8 +760,10 @@ impl Desktop {
                     volume,
                     "Volume",
                     &mut value,
-                    1.0,
-                    0.05,
+                    SliderRange {
+                        maximum: 1.0,
+                        step: 0.05,
+                    },
                     playback.get_ready(),
                 )
                 .changed()

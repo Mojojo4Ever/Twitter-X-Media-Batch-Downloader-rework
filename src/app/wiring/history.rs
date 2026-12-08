@@ -9,7 +9,7 @@ use crate::history::backup as database_backup;
 use crate::history::db as history_db;
 use crate::history::view_model as history_ui;
 
-use super::Shared;
+use super::Handles;
 use crate::app::notifications::show_toast;
 use std::path::Path;
 
@@ -18,10 +18,10 @@ use std::path::Path;
 /// Returns the saved-file monitor, which must live as long as the window.
 pub(in crate::app) fn history(
     app: &AppWindow,
-    shared: &Shared,
+    shared: &Handles,
     directory: &Path,
 ) -> crate::ui::runtime::Timer {
-    let Shared {
+    let Handles {
         ui,
         backend,
         history,

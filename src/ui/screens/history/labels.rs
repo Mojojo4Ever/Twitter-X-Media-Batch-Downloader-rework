@@ -97,8 +97,7 @@ impl Desktop {
                         label,
                         value,
                         &self.tr(label),
-                        rect.size(),
-                        false,
+                        rect.width(),
                     );
                     if first && id == "history-label-group" {
                         response.request_focus();

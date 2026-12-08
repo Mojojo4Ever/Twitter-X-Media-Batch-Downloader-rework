@@ -70,27 +70,32 @@ pub(crate) fn spawn_extraction(
     cancel: Arc<AtomicBool>,
 ) {
     spawn_extraction_job(
-        ui,
+        crate::app::Handles {
+            ui,
+            backend,
+            history,
+            history_filter,
+            cancel,
+        },
         options,
         profile,
-        backend,
-        history,
-        history_filter,
-        cancel,
         None,
     );
 }
 
 pub(crate) fn spawn_extraction_job(
-    ui: crate::ui::runtime::Weak<AppWindow>,
+    handles: crate::app::Handles,
     mut options: downloader::ExtractionOptions,
     profile: downloader::ExtractionProfile,
-    backend: Arc<Mutex<downloader::BackendState>>,
-    history: Arc<Mutex<Vec<downloader::HistoryEntry>>>,
-    history_filter: Arc<Mutex<(String, bool)>>,
-    cancel: Arc<AtomicBool>,
     completion: Option<batch_fetch::CompletionFn>,
 ) {
+    let crate::app::Handles {
+        ui,
+        backend,
+        history,
+        history_filter,
+        cancel,
+    } = handles;
     let Some(app) = ui.upgrade() else { return };
     let incremental = app.get_incremental_fetch();
     let generation = app.get_extraction_generation().wrapping_add(1);

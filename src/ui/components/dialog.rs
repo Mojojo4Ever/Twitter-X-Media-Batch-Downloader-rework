@@ -168,6 +168,7 @@ impl Desktop {
         response.clicked()
     }
 
+    /// A single-line text field `width` wide, at the standard control height.
     pub(in crate::ui) fn dialog_field(
         &self,
         ui: &mut Ui,
@@ -175,41 +176,25 @@ impl Desktop {
         label: &str,
         text: &mut String,
         hint: &str,
-        size: Vec2,
-        multiline: bool,
+        width: f32,
     ) -> egui::Response {
         let colors = self.colors(ui);
-        let size = Vec2::new(
-            size.x,
-            if multiline {
-                size.y
-            } else {
-                appearance::CONTROL_HEIGHT
-            },
-        );
+        let size = Vec2::new(width, appearance::CONTROL_HEIGHT);
         let (rect, _) = ui.allocate_exact_size(size, egui::Sense::hover());
         ui.painter().rect_filled(rect, 6, colors.surface);
         let stroke = ui.painter().add(egui::Shape::Noop);
         let field_rect = rect.shrink2(Vec2::new(12.0, 6.0));
         let mut field = child(ui, id, field_rect);
-        let edit = if multiline {
-            egui::TextEdit::multiline(text)
-        } else {
-            egui::TextEdit::singleline(text)
-        };
         let mut response = field.add(
-            edit.id(egui::Id::new(id))
+            egui::TextEdit::singleline(text)
+                .id(egui::Id::new(id))
                 .frame(egui::Frame::NONE)
                 .margin(egui::Margin::ZERO)
                 .hint_text(RichText::new(hint).color(colors.placeholder))
                 .text_color(colors.heading)
                 .min_size(field_rect.size())
                 .desired_width(field_rect.width())
-                .vertical_align(if multiline {
-                    egui::Align::Min
-                } else {
-                    egui::Align::Center
-                }),
+                .vertical_align(egui::Align::Center),
         );
         if self.text_context_menu(&response, text, false) {
             response.mark_changed();

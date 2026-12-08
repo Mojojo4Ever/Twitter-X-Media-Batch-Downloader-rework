@@ -48,14 +48,11 @@ pub struct Completion {
     pub cancelled: bool,
 }
 pub type CompletionFn = Box<dyn FnOnce(Completion) + Send>;
+/// Starts a fetch job; `spawn_extraction_job` outside tests.
 pub(crate) type Runner = fn(
-    crate::ui::runtime::Weak<AppWindow>,
+    crate::app::Handles,
     downloader::ExtractionOptions,
     downloader::ExtractionProfile,
-    Arc<Mutex<downloader::BackendState>>,
-    Arc<Mutex<Vec<downloader::HistoryEntry>>>,
-    Arc<Mutex<(String, bool)>>,
-    Arc<AtomicBool>,
     Option<CompletionFn>,
 );
 
@@ -483,13 +480,15 @@ fn run_item(
     app.set_progress_detail("".into());
     let next_context = context.clone();
     (context.runner)(
-        context.ui.clone(),
+        crate::app::Handles {
+            ui: context.ui.clone(),
+            backend: work_backend,
+            history: context.history.clone(),
+            history_filter: context.filter.clone(),
+            cancel: context.cancel.clone(),
+        },
         options,
         profile,
-        work_backend,
-        context.history.clone(),
-        context.filter.clone(),
-        context.cancel.clone(),
         Some(Box::new(move |result| {
             let rate_limited = result.error.as_ref().is_some_and(|error| {
                 let error = error.to_ascii_lowercase();
@@ -586,10 +585,13 @@ pub fn register(
         .unwrap_or_default();
     register_context(
         app,
-        backend,
-        history,
-        filter,
-        cancel,
+        crate::app::Handles {
+            ui: app.as_weak(),
+            backend,
+            history,
+            history_filter: filter,
+            cancel,
+        },
         crate::app::fetch::spawn_extraction_job,
         initial,
         sender,
@@ -599,21 +601,18 @@ pub fn register(
 
 fn register_context(
     app: &AppWindow,
-    backend: Arc<Mutex<downloader::BackendState>>,
-    history: Arc<Mutex<Vec<downloader::HistoryEntry>>>,
-    filter: Arc<Mutex<(String, bool)>>,
-    cancel: Arc<AtomicBool>,
+    handles: crate::app::Handles,
     runner: Runner,
     initial: State,
     store: Option<crate::fetch::queue::Sender>,
 ) {
     let context = Context {
-        ui: app.as_weak(),
+        ui: handles.ui,
         state: Arc::new(Mutex::new(initial)),
-        backend,
-        history,
-        filter,
-        cancel,
+        backend: handles.backend,
+        history: handles.history,
+        filter: handles.history_filter,
+        cancel: handles.cancel,
         runner,
         store,
     };

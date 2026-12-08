@@ -15,6 +15,8 @@ pub struct Label {
     pub color: String,
 }
 type Catalog = BTreeMap<String, Label>;
+/// Saves labels by handle; tests pass one that fails.
+type LabelWriter = fn(Vec<(String, Label)>) -> Result<(), String>;
 fn catalog() -> &'static Mutex<Catalog> {
     static DATA: OnceLock<Mutex<Catalog>> = OnceLock::new();
     DATA.get_or_init(|| Mutex::new(BTreeMap::new()))
@@ -146,7 +148,7 @@ pub(crate) fn register_with_writer(
     app: &AppWindow,
     history: Arc<Mutex<Vec<HistoryEntry>>>,
     filter: Arc<Mutex<(String, bool)>>,
-    write: fn(Vec<(String, Label)>) -> Result<(), String>,
+    write: LabelWriter,
 ) {
     let ui = app.as_weak();
     let records = history.clone();

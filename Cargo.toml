@@ -1,6 +1,6 @@
 [package]
 name = "twitterxmediabatchdownloader"
-version = "6.1.0"
+version = "6.1.1"
 edition = "2024"
 rust-version = "1.98"
 description = "Downloads original-quality images and videos from Twitter/X accounts."
@@ -74,6 +74,9 @@ image = { version = "0.25.10", default-features = false, features = ["gif"] }
 
 [build-dependencies]
 image = { version = "0.25.10", default-features = false, features = ["png"] }
+
+# build.rs embeds the icon and version resources only when building on Windows.
+[target.'cfg(windows)'.build-dependencies]
 ico = "0.6.0"
 embed-resource = "3.0.12"
 

@@ -4,14 +4,14 @@ use crate::download::policy as download_policy;
 use crate::network::timeouts as network_timeouts;
 use std::path::PathBuf;
 
-use super::Shared;
+use super::Handles;
 use crate::app::notifications::{dismiss_toast, show_toast};
 use crate::app::settings::settings_from_app;
 use copypasta::{ClipboardContext, ClipboardProvider};
 
 /// Clipboard, links, folders and the network limit settings.
-pub(in crate::app) fn general(app: &AppWindow, shared: &Shared) {
-    let Shared { ui, .. } = shared;
+pub(in crate::app) fn general(app: &AppWindow, shared: &Handles) {
+    let Handles { ui, .. } = shared;
     {
         let ui = app.as_weak();
         app.on_copy_address(move |address| {

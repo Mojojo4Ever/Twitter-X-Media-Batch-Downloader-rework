@@ -24,6 +24,13 @@ pub(in crate::ui) struct ActionStyle {
     pub align_left: bool,
 }
 
+/// What a slider covers: from 0 to `maximum`, moving by `step`.
+#[derive(Clone, Copy)]
+pub(in crate::ui) struct SliderRange {
+    pub maximum: f32,
+    pub step: f32,
+}
+
 impl ActionStyle {
     pub fn new(size: Vec2) -> Self {
         Self {
@@ -390,10 +397,10 @@ impl Desktop {
         rect: egui::Rect,
         label: &str,
         value: &mut f32,
-        maximum: f32,
-        step: f32,
+        range: SliderRange,
         enabled: bool,
     ) -> egui::Response {
+        let SliderRange { maximum, step } = range;
         let mut control = child(ui, (label, "slider"), rect);
         if !enabled {
             control.disable();

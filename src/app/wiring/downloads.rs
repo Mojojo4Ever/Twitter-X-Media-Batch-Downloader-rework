@@ -13,13 +13,13 @@ use crate::media::results as media_results;
 use crate::platform::logging as session_log;
 use std::{path::PathBuf, sync::atomic::Ordering};
 
-use super::Shared;
+use super::Handles;
 use crate::app::notifications::show_toast;
 use crate::app::settings::{image_size_value, special_download_folder_name, video_quality_value};
 
 /// Downloading media, single items and profile images.
-pub(in crate::app) fn downloads(app: &AppWindow, shared: &Shared) {
-    let Shared {
+pub(in crate::app) fn downloads(app: &AppWindow, shared: &Handles) {
+    let Handles {
         ui,
         backend,
         history,
@@ -67,12 +67,15 @@ pub(in crate::app) fn downloads(app: &AppWindow, shared: &Shared) {
                     json,
                     kind.to_string(),
                     size,
-                    output,
-                    folder_format,
-                    retry_attempts,
+                    crate::download::engine::SaveOptions {
+                        output_dir: output,
+                        folder_name_format: folder_format,
+                        retry_attempts,
+                        policy: download_policy,
+                        ..Default::default()
+                    },
                     crate::ui::progress::to_window(ui.clone()),
                     cancel,
-                    download_policy,
                 )
                 .await;
                 let _ = ui.event_loop().invoke(move || {
@@ -194,21 +197,23 @@ pub(in crate::app) fn downloads(app: &AppWindow, shared: &Shared) {
                 let summary = downloader::download_all(
                     candidates,
                     &media_filter,
-                    output_dir,
-                    filename_format,
-                    folder_name_format,
-                    folder_name_override,
-                    video_quality,
-                    image_size,
-                    concurrent_downloads,
-                    retry_attempts,
                     selected_indices,
-                    convert_gif,
-                    gif_options,
+                    crate::download::engine::SaveOptions {
+                        output_dir,
+                        filename_format,
+                        folder_name_format,
+                        folder_name_override,
+                        video_quality,
+                        image_size,
+                        concurrent_downloads,
+                        retry_attempts,
+                        convert_gif,
+                        gif_options,
+                        policy: download_policy,
+                    },
                     backend.clone(),
                     crate::ui::progress::to_window(ui.clone()),
                     cancel.clone(),
-                    download_policy,
                 )
                 .await;
                 let (history_id, updated_media) = {
@@ -338,19 +343,21 @@ pub(in crate::app) fn downloads(app: &AppWindow, shared: &Shared) {
             tokio::spawn(async move {
                 let result = downloader::download_selected_file(
                     candidate,
-                    candidate_index,
-                    output_dir,
-                    filename_format,
-                    folder_name_format,
-                    folder_name_override,
-                    video_quality,
-                    image_size,
-                    convert_gif,
-                    gif_options,
-                    retry_attempts,
+                    crate::download::engine::SaveOptions {
+                        output_dir,
+                        filename_format,
+                        folder_name_format,
+                        folder_name_override,
+                        video_quality,
+                        image_size,
+                        retry_attempts,
+                        convert_gif,
+                        gif_options,
+                        policy: download_policy,
+                        ..Default::default()
+                    },
                     crate::ui::progress::to_window(ui.clone()),
                     cancel.clone(),
-                    download_policy,
                 )
                 .await;
                 let signature = if let Ok((path, _)) = &result {
