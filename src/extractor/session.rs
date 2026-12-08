@@ -1,5 +1,5 @@
 use super::{
-    error::{ExtractError, Result},
+    error::{ErrorKind, ExtractError, Result},
     parse::string,
     signer::Signer,
 };
@@ -56,12 +56,12 @@ pub async fn bounded_body(mut response: reqwest::Response, limit: usize) -> Resu
         .content_length()
         .is_some_and(|size| size > limit as u64)
     {
-        return Err(ExtractError::new("other", "X response exceeds size limit"));
+        return Err(ExtractError::other("X response exceeds size limit"));
     }
     let mut bytes = Vec::new();
     while let Some(chunk) = response.chunk().await? {
         if bytes.len() + chunk.len() > limit {
-            return Err(ExtractError::new("other", "X response exceeds size limit"));
+            return Err(ExtractError::other("X response exceeds size limit"));
         }
         bytes.extend_from_slice(&chunk);
     }
@@ -71,12 +71,12 @@ pub async fn discovery(client: &Client, address: &str, limit: usize) -> Result<S
     let response = client.get(address).header("Accept", "*/*").send().await?;
     if !response.status().is_success() {
         return Err(ExtractError::new(
-            "network",
+            ErrorKind::Network,
             format!("X discovery returned HTTP {}", response.status().as_u16()),
         ));
     }
     String::from_utf8(bounded_body(response, limit).await?)
-        .map_err(|_| ExtractError::new("other", "X discovery returned invalid UTF-8"))
+        .map_err(|_| ExtractError::other("X discovery returned invalid UTF-8"))
 }
 
 impl Session {
@@ -208,18 +208,17 @@ impl Session {
             let (kind, message) = classified.unwrap_or_else(|| {
                 (
                     match status {
-                        429 => "rate_limited",
-                        401 => "auth_invalid",
-                        403 => "ip_blocked",
-                        404 => "user_not_found",
-                        500 | 502 | 503 | 504 | 522 | 530 => "server_transient",
-                        _ => "other",
-                    }
-                    .into(),
+                        429 => ErrorKind::RateLimited,
+                        401 => ErrorKind::AuthInvalid,
+                        403 => ErrorKind::IpBlocked,
+                        404 => ErrorKind::UserNotFound,
+                        500 | 502 | 503 | 504 | 522 | 530 => ErrorKind::ServerTransient,
+                        _ => ErrorKind::Other,
+                    },
                     format!("X returned HTTP {status}"),
                 )
             });
-            let mut error = ExtractError::new(&kind, message);
+            let mut error = ExtractError::new(kind, message);
             error.status_code = Some(status);
             error.reset_at_unix = self.reset_at;
             let retry = headers
@@ -239,7 +238,7 @@ impl Session {
             error.retry_after_seconds = retry.filter(|v| *v > 0);
             return Err(error);
         }
-        body.ok_or_else(|| ExtractError::new("other", "X returned invalid JSON"))
+        body.ok_or_else(|| ExtractError::other("X returned invalid JSON"))
     }
     async fn request(
         &mut self,
@@ -252,7 +251,10 @@ impl Session {
             let first = self
                 .request_once(endpoint, &variables, &features, &toggles)
                 .await;
-            if first.as_ref().is_err_and(|e| e.kind == "server_transient") {
+            if first
+                .as_ref()
+                .is_err_and(|e| e.kind == ErrorKind::ServerTransient)
+            {
                 tokio::time::sleep(Duration::from_millis(500)).await;
                 self.request_once(endpoint, &variables, &features, &toggles)
                     .await
@@ -261,7 +263,7 @@ impl Session {
             }
         })
         .await;
-        result.unwrap_or_else(|_| Err(ExtractError::new("network", "X request timed out")))
+        result.unwrap_or_else(|_| Err(ExtractError::new(ErrorKind::Network, "X request timed out")))
     }
     pub async fn lookup(&mut self, handle: &str) -> Result<Value> {
         let key = handle.trim_start_matches('@').to_ascii_lowercase();
@@ -292,7 +294,7 @@ impl Session {
     pub async fn authenticated_user(&mut self) -> Result<Value> {
         if self.token.is_empty() {
             return Err(ExtractError::new(
-                "auth_invalid",
+                ErrorKind::AuthInvalid,
                 "Private lists require an auth_token from their owner",
             ));
         }
@@ -317,7 +319,7 @@ impl Session {
             .filter(|id| !id.is_empty() && id.len() <= 25 && id.bytes().all(|b| b.is_ascii_digit()))
             .ok_or_else(|| {
                 ExtractError::new(
-                    "auth_invalid",
+                    ErrorKind::AuthInvalid,
                     "Could not identify the signed-in account. Re-enter a valid auth_token",
                 )
             })?;
@@ -330,8 +332,7 @@ impl Session {
             )
             .await?;
         if string(&body["data"]["user"]["result"]["rest_id"]) != id {
-            return Err(ExtractError::new(
-                "other",
+            return Err(ExtractError::other(
                 "Could not resolve the signed-in account's user ID",
             ));
         }
@@ -422,13 +423,13 @@ impl Session {
         .unwrap();
         let bundle = pattern
             .find(&page)
-            .ok_or_else(|| ExtractError::new("other", "Official main bundle was not found"))?;
+            .ok_or_else(|| ExtractError::other("Official main bundle was not found"))?;
         parse_search_operation(&discovery(&self.client, bundle.as_str(), 10 * 1024 * 1024).await?)
     }
 }
 fn search_error(mut error: ExtractError) -> ExtractError {
     if error.status_code == Some(404) {
-        error.kind = "other".into();
+        error.kind = ErrorKind::Other;
         error.message = "Search endpoint is unavailable; X may have changed its search API".into();
         error.retry_after_seconds = None;
         error.reset_at_unix = None;
@@ -442,7 +443,7 @@ fn parse_search_operation(script: &str) -> Result<SearchOperation> {
     .unwrap();
     let captures = pattern
         .captures(script)
-        .ok_or_else(|| ExtractError::new("other", "SearchTimeline operation was not found"))?;
+        .ok_or_else(|| ExtractError::other("SearchTimeline operation was not found"))?;
     let start = captures.get(0).unwrap().end();
     let end = script[start..]
         .char_indices()
@@ -462,32 +463,32 @@ fn parse_search_operation(script: &str) -> Result<SearchOperation> {
         toggles: metadata("fieldToggles")?,
     })
 }
-fn classify_errors(body: &Value) -> Option<(String, String)> {
+fn classify_errors(body: &Value) -> Option<(ErrorKind, String)> {
     let errors = body["errors"].as_array().filter(|v| !v.is_empty())?;
     for error in errors {
         let message = string(&error["message"]);
         let lower = message.to_ascii_lowercase();
         let code = error["code"].as_u64().unwrap_or_default();
         let kind = if lower.contains("could not authenticate") || [32, 89, 215].contains(&code) {
-            "auth_invalid"
+            ErrorKind::AuthInvalid
         } else if lower.contains("account is temporarily locked")
             || lower.contains("account has been locked")
             || code == 326
         {
-            "account_locked"
+            ErrorKind::AccountLocked
         } else if lower.contains("has been suspended") || code == 63 {
-            "user_suspended"
+            ErrorKind::UserSuspended
         } else if lower.contains("rate limit") || code == 88 {
-            "rate_limited"
+            ErrorKind::RateLimited
         } else if lower.starts_with("timeout") || error["source"] == "Server" {
-            "server_transient"
+            ErrorKind::ServerTransient
         } else {
             continue;
         };
-        return Some((kind.into(), message.chars().take(400).collect()));
+        return Some((kind, message.chars().take(400).collect()));
     }
     Some((
-        "other".into(),
+        ErrorKind::Other,
         string(&errors[0]["message"]).chars().take(400).collect(),
     ))
 }

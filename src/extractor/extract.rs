@@ -1,6 +1,6 @@
 use super::{
-    Request,
-    error::{ExtractError, Result},
+    Reposts, Request,
+    error::{ErrorKind, ExtractError, Result},
     parse,
     session::{self, Session},
 };
@@ -141,7 +141,7 @@ pub async fn run(session: &mut Session, request: &Request) -> Result<Value> {
                 && !handle.eq_ignore_ascii_case(parse::string(&account["username"]))
             {
                 return Err(ExtractError::new(
-                    "private_source_mismatch",
+                    ErrorKind::PrivateSourceMismatch,
                     "Likes are private. Use https://x.com/i/likes or the signed-in account's username",
                 ));
             }
@@ -203,20 +203,9 @@ fn with_rate_limit(mut response: Value, session: &Session) -> Value {
     response
 }
 fn filter(mut tweets: Vec<Value>, request: &Request) -> Vec<Value> {
-    tweets.retain_mut(|tweet| {
-        if request.retweets == "skip" && tweet["is_repost"] == true {
-            return false;
-        }
-        if let Some(media) = tweet["media"].as_array_mut() {
-            media.retain(|item| {
-                (!request.no_videos || item["type"] != "video")
-                    && (request.media_type == "all" || item["type"] == request.media_type)
-            });
-            !media.is_empty() || request.text_tweets
-        } else {
-            request.text_tweets
-        }
-    });
+    if request.retweets == Reposts::Skip {
+        tweets.retain(|tweet| tweet["is_repost"] != true);
+    }
     tweets
 }
 
@@ -256,27 +245,20 @@ mod tests {
         assert!(classify("https://user:password@x.com/owner").is_err());
     }
     #[test]
-    fn filters_preserve_cursor_independent_media_and_repost_membership() {
+    fn filters_drop_only_skipped_reposts_and_keep_every_media_type() {
         let tweets = vec![
             json!({"tweet_id":"1","is_repost":false,"media":[{"type":"photo"},{"type":"video"}]}),
             json!({"tweet_id":"2","is_repost":true,"media":[{"type":"photo"}]}),
             json!({"tweet_id":"3","media":[]}),
         ];
+        let filtered = filter(tweets.clone(), &Request::default());
+        assert_eq!(filtered.len(), 2, "the repost is skipped by default");
+        assert_eq!(filtered[0]["media"].as_array().unwrap().len(), 2);
+        assert_eq!(filtered[1]["tweet_id"], "3", "text-only posts stay");
         let request = Request {
-            media_type: "photo".into(),
+            retweets: Reposts::Include,
             ..Request::default()
         };
-        let filtered = filter(tweets.clone(), &request);
-        assert_eq!(filtered.len(), 1);
-        assert_eq!(filtered[0]["media"].as_array().unwrap().len(), 1);
-        let request = Request {
-            retweets: "include".into(),
-            no_videos: true,
-            text_tweets: true,
-            ..Request::default()
-        };
-        let filtered = filter(tweets, &request);
-        assert_eq!(filtered.len(), 3);
-        assert_eq!(filtered[0]["media"].as_array().unwrap().len(), 1);
+        assert_eq!(filter(tweets, &request).len(), 3);
     }
 }

@@ -391,7 +391,7 @@ fn step(context: Context) {
     {
         app.set_is_busy(true);
         app.set_is_extracting(true);
-        app.set_status("Preparing xtractor…".into());
+        app.set_status("Connecting to X…".into());
         let ui = context.ui.clone();
         tokio::task::spawn_blocking(move || {
             let previous = crate::history::storage::resolve(previous.as_ref().unwrap());
@@ -478,7 +478,7 @@ fn run_item(
     };
     app.set_is_busy(true);
     app.set_is_extracting(true);
-    app.set_status("Preparing xtractor…".into());
+    app.set_status("Connecting to X…".into());
     app.set_progress(0.0);
     app.set_progress_detail("".into());
     let next_context = context.clone();

@@ -1,4 +1,6 @@
+use super::error::FetchError;
 use crate::AppWindow;
+use crate::extractor::ErrorKind;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::{
@@ -33,45 +35,22 @@ enum Failure {
     Limited(Duration),
     Permanent,
 }
-fn classify(error: &str) -> Failure {
-    if let Some((_, rest)) = error.split_once("XTRACTOR_ERROR_JSON:")
-        && let Ok(data) = serde_json::from_str::<Value>(rest.lines().next().unwrap_or_default())
-    {
-        return match data["kind"].as_str().unwrap_or_default() {
-            "network" | "server_transient" => Failure::Transient,
-            "rate_limited" => {
-                let reset = data["reset_at_unix"]
-                    .as_i64()
+fn classify(error: &FetchError) -> Failure {
+    match error {
+        FetchError::X(error) => match error.kind {
+            ErrorKind::Network | ErrorKind::ServerTransient => Failure::Transient,
+            ErrorKind::RateLimited => {
+                let reset = error
+                    .reset_at_unix
                     .map(|reset| (reset - chrono::Utc::now().timestamp()).max(0) as u64)
                     .unwrap_or(0);
-                let retry = data["retry_after_seconds"].as_u64().unwrap_or(0);
+                let retry = error.retry_after_seconds.unwrap_or(0);
                 Failure::Limited(Duration::from_secs(reset.max(retry).max(1)))
             }
             _ => Failure::Permanent,
-        };
-    }
-    let text = error.to_ascii_lowercase();
-    if ["rate_limited", "rate limit", "429 too many"]
-        .iter()
-        .any(|term| text.contains(term))
-    {
-        Failure::Limited(Duration::from_secs(60))
-    } else if [
-        "server_transient",
-        "network:",
-        "timed out",
-        "502 bad",
-        "503 service",
-        "504 gateway",
-        "connection reset",
-        "temporarily unavailable",
-    ]
-    .iter()
-    .any(|term| text.contains(term))
-    {
-        Failure::Transient
-    } else {
-        Failure::Permanent
+        },
+        FetchError::TimedOut { .. } => Failure::Transient,
+        FetchError::Cancelled | FetchError::Local(_) => Failure::Permanent,
     }
 }
 async fn wait(
@@ -79,10 +58,10 @@ async fn wait(
     cancel: &AtomicBool,
     deadline: Instant,
     label: &str,
-) -> Result<(), String> {
+) -> Result<(), FetchError> {
     while Instant::now() < deadline {
         if cancel.load(Ordering::Relaxed) {
-            return Err("Extraction cancelled.".into());
+            return Err(FetchError::Cancelled);
         }
         let seconds = deadline.saturating_duration_since(Instant::now()).as_secs() + 1;
         let status = format!("{label} · retry in {seconds}s…");
@@ -90,7 +69,7 @@ async fn wait(
         let tick = Instant::now() + Duration::from_secs(1);
         while Instant::now() < tick.min(deadline) {
             if cancel.load(Ordering::Relaxed) {
-                return Err("Extraction cancelled.".into());
+                return Err(FetchError::Cancelled);
             }
             tokio::time::sleep(Duration::from_millis(25)).await;
         }
@@ -143,15 +122,15 @@ pub async fn page<F, Fut>(
     token: &mut String,
     fetch_page: bool,
     mut fetch: F,
-) -> Result<Value, String>
+) -> Result<Value, FetchError>
 where
     F: FnMut(String) -> Fut,
-    Fut: Future<Output = Result<Value, String>>,
+    Fut: Future<Output = Result<Value, FetchError>>,
 {
     let mut attempt = 0;
     loop {
         if cancel.load(Ordering::Relaxed) {
-            return Err("Extraction cancelled.".into());
+            return Err(FetchError::Cancelled);
         }
         if let Some(deadline) = cooling(token) {
             if fetch_page && switch_token(&ui, token) {
@@ -168,10 +147,9 @@ where
         let result = tokio::time::timeout(crate::network::timeouts::fetch(), fetch(token.clone()))
             .await
             .unwrap_or_else(|_| {
-                Err(format!(
-                    "xtractor timed out after {} seconds.",
-                    crate::network::timeouts::fetch().as_secs()
-                ))
+                Err(FetchError::TimedOut {
+                    seconds: crate::network::timeouts::fetch().as_secs(),
+                })
             });
         match result {
             Ok(data) => {
@@ -190,7 +168,7 @@ where
             Err(error) => {
                 let failure = classify(&error);
                 if cancel.load(Ordering::Relaxed) {
-                    return Err("Extraction cancelled.".into());
+                    return Err(FetchError::Cancelled);
                 }
                 let delay = match failure {
                     Failure::Limited(delay) if delay <= Duration::from_secs(3600) => {
@@ -221,21 +199,39 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::extractor::ExtractError;
+
+    fn x(kind: ErrorKind) -> FetchError {
+        FetchError::X(ExtractError::new(kind, "fixture"))
+    }
+    fn rate_limited(seconds: u64) -> FetchError {
+        let mut error = ExtractError::new(ErrorKind::RateLimited, "fixture");
+        error.retry_after_seconds = Some(seconds);
+        FetchError::X(error)
+    }
+
     #[test]
     fn permanent_errors_do_not_retry_and_structured_cooldowns_are_preserved() {
-        assert_eq!(classify("auth_invalid: expired token"), Failure::Permanent);
+        assert_eq!(classify(&x(ErrorKind::AuthInvalid)), Failure::Permanent);
+        assert_eq!(classify(&x(ErrorKind::UserNotFound)), Failure::Permanent);
         assert_eq!(
-            classify("parse account: rest_id missing"),
+            classify(&"parse account: rest_id missing".into()),
             Failure::Permanent
         );
+        assert_eq!(classify(&FetchError::Cancelled), Failure::Permanent);
         assert_eq!(
-            classify(
-                "XTRACTOR_ERROR_JSON:{\"kind\":\"rate_limited\",\"retry_after_seconds\":3}\nerror"
-            ),
+            classify(&rate_limited(3)),
             Failure::Limited(Duration::from_secs(3))
         );
         assert_eq!(
-            classify("XTRACTOR_ERROR_JSON:{\"kind\":\"network\"}"),
+            classify(&x(ErrorKind::RateLimited)),
+            Failure::Limited(Duration::from_secs(1)),
+            "a limit without timing still cools down briefly"
+        );
+        assert_eq!(classify(&x(ErrorKind::Network)), Failure::Transient);
+        assert_eq!(classify(&x(ErrorKind::ServerTransient)), Failure::Transient);
+        assert_eq!(
+            classify(&FetchError::TimedOut { seconds: 30 }),
             Failure::Transient
         );
     }
@@ -251,7 +247,7 @@ mod tests {
             false,
             |_| async {
                 if calls.fetch_add(1, Ordering::Relaxed) == 0 {
-                    Err("network: fixture reset".into())
+                    Err(x(ErrorKind::Network))
                 } else {
                     Ok(serde_json::json!({"tweets":[]}))
                 }
@@ -265,7 +261,7 @@ mod tests {
             cancel.clone(),
             &mut "auth-fixture".to_string(),
             false,
-            |_| async { Err("auth_invalid: expired".into()) },
+            |_| async { Err(x(ErrorKind::AuthInvalid)) },
         )
         .await;
         assert!(result.is_err());
@@ -285,8 +281,9 @@ mod tests {
                 |_| async { panic!("must wait before request") }
             )
             .await
-            .unwrap_err(),
-            "Extraction cancelled."
+            .unwrap_err()
+            .to_string(),
+            crate::fetch::error::CANCELLED
         );
         assert!(began.elapsed() < Duration::from_secs(1));
     }
@@ -346,7 +343,7 @@ mod tests {
         start: &str,
         fetch_page: bool,
         limited: &'static [&'static str],
-    ) -> (Result<Value, String>, Vec<String>, String, Duration) {
+    ) -> (Result<Value, FetchError>, Vec<String>, String, Duration) {
         let tried = Mutex::new(Vec::new());
         let mut token = start.to_string();
         let began = Instant::now();
@@ -357,10 +354,16 @@ mod tests {
             fetch_page,
             |token: String| {
                 tried.lock().unwrap().push(token.clone());
-                let first = tried.lock().unwrap().iter().filter(|t| **t == token).count() == 1;
+                let first = tried
+                    .lock()
+                    .unwrap()
+                    .iter()
+                    .filter(|t| **t == token)
+                    .count()
+                    == 1;
                 async move {
                     if limited.contains(&token.as_str()) && first {
-                        Err("XTRACTOR_ERROR_JSON:{\"kind\":\"rate_limited\",\"retry_after_seconds\":1}".into())
+                        Err(rate_limited(1))
                     } else {
                         Ok(serde_json::json!({"tweets":[]}))
                     }

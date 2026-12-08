@@ -101,13 +101,10 @@ impl Signer {
             format!("https://abs.twimg.com/responsive-web/client-web/ondemand.s.{ondemand}a.js");
         let response = client.get(address).send().await?;
         if !response.status().is_success() {
-            return Err(ExtractError::new(
-                "other",
-                "Animation bundle is unavailable",
-            ));
+            return Err(ExtractError::other("Animation bundle is unavailable"));
         }
         let script = String::from_utf8(bounded_body(response, 10 * 1024 * 1024).await?)
-            .map_err(|_| ExtractError::new("other", "Invalid animation bundle"))?;
+            .map_err(|_| ExtractError::other("Invalid animation bundle"))?;
         Self::from_documents(&homepage, &script)
     }
     fn from_documents(homepage: &str, script: &str) -> Result<Self> {
@@ -116,14 +113,14 @@ impl Signer {
         let tag = tags
             .find_iter(homepage)
             .find(|tag| tag.as_str().contains("twitter-site-verification"))
-            .ok_or_else(|| ExtractError::new("other", "Verification meta tag was not found"))?;
+            .ok_or_else(|| ExtractError::other("Verification meta tag was not found"))?;
         let key = content
             .captures(tag.as_str())
-            .ok_or_else(|| ExtractError::new("other", "Verification key was not found"))?;
+            .ok_or_else(|| ExtractError::other("Verification key was not found"))?;
         let key_bytes = STANDARD
             .decode(&key[1])
             .or_else(|_| STANDARD_NO_PAD.decode(&key[1]))
-            .map_err(|_| ExtractError::new("other", "Invalid verification key"))?;
+            .map_err(|_| ExtractError::other("Invalid verification key"))?;
         let pattern = regex::Regex::new(r"\(\w\[(\d\d?)\],\s*16\)").unwrap();
         let indices: Vec<usize> = pattern
             .captures_iter(script)
@@ -134,27 +131,27 @@ impl Signer {
             || key_bytes.len() > 128
             || indices.iter().any(|index| *index >= key_bytes.len())
         {
-            return Err(ExtractError::new("other", "Invalid animation key indices"));
+            return Err(ExtractError::other("Invalid animation key indices"));
         }
         let pattern =
             regex::Regex::new(r#"(?s)id=["']loading-x-anim-[^"']+["'].*?</svg>"#).unwrap();
         let frames: Vec<_> = pattern.find_iter(homepage).map(|v| v.as_str()).collect();
         let frame = frames
             .get(key_bytes[5] as usize % 4)
-            .ok_or_else(|| ExtractError::new("other", "Animation frame is missing"))?;
+            .ok_or_else(|| ExtractError::other("Animation frame is missing"))?;
         let rows = frame_rows(frame)?;
         let row = rows
             .get(key_bytes[indices[0]] as usize % 16)
-            .ok_or_else(|| ExtractError::new("other", "Animation row is missing"))?;
+            .ok_or_else(|| ExtractError::other("Animation row is missing"))?;
         if row.len() < 11 {
-            return Err(ExtractError::new("other", "Animation row is too short"));
+            return Err(ExtractError::other("Animation row is too short"));
         }
         let time = indices[1..]
             .iter()
             .try_fold(1_u64, |value, index| {
                 value.checked_mul((key_bytes[*index] % 16) as u64)
             })
-            .ok_or_else(|| ExtractError::new("other", "Invalid animation duration"))?;
+            .ok_or_else(|| ExtractError::other("Invalid animation duration"))?;
         let target = ((time as f64 / 10.0) + 0.5).floor() * 10.0 / 4096.0;
         let animation_key = animate(row, target);
         Ok(Self {
@@ -188,21 +185,21 @@ fn ondemand_hash(homepage: &str) -> Result<String> {
     let pattern = regex::Regex::new(r#"(\d+):"ondemand\.s""#).unwrap();
     let key = pattern
         .captures(homepage)
-        .ok_or_else(|| ExtractError::new("other", "ondemand.s marker was not found"))?;
+        .ok_or_else(|| ExtractError::other("ondemand.s marker was not found"))?;
     let pattern = regex::Regex::new(&format!(r#"{}:"([A-Za-z0-9_-]+)""#, &key[1])).unwrap();
     let hash = pattern
         .captures(&homepage[key.get(0).unwrap().end()..])
-        .ok_or_else(|| ExtractError::new("other", "Animation bundle hash was not found"))?;
+        .ok_or_else(|| ExtractError::other("Animation bundle hash was not found"))?;
     Ok(hash[1].into())
 }
 fn frame_rows(frame: &str) -> Result<Vec<Vec<u32>>> {
     let path = frame
         .split_once("</path><path d=\"")
         .and_then(|(_, rest)| rest.split_once('"').map(|(path, _)| path))
-        .ok_or_else(|| ExtractError::new("other", "Animation path data was not found"))?;
+        .ok_or_else(|| ExtractError::other("Animation path data was not found"))?;
     let path = path
         .get(9..)
-        .ok_or_else(|| ExtractError::new("other", "Animation path data is too short"))?;
+        .ok_or_else(|| ExtractError::other("Animation path data is too short"))?;
     let digits = regex::Regex::new(r"\d+").unwrap();
     Ok(path
         .split('C')

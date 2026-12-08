@@ -32,7 +32,7 @@ pub fn configure(delay_ms: u32, jitter_ms: u32) {
 pub async fn start(
     ui: &crate::ui::runtime::Weak<crate::AppWindow>,
     cancel: &AtomicBool,
-) -> Result<Pace, String> {
+) -> Result<Pace, crate::fetch::error::FetchError> {
     GATE.start(ui, cancel).await
 }
 
@@ -112,14 +112,14 @@ impl Gate {
         &'static self,
         ui: &crate::ui::runtime::Weak<crate::AppWindow>,
         cancel: &AtomicBool,
-    ) -> Result<Pace, String> {
+    ) -> Result<Pace, crate::fetch::error::FetchError> {
         let last = *self.last.lock().unwrap_or_else(|error| error.into_inner());
         if let Some(last) = last {
             let deadline = last + self.interval();
             let mut shown = None;
             while Instant::now() < deadline {
                 if cancel.load(Ordering::Relaxed) {
-                    return Err("Extraction cancelled.".into());
+                    return Err(crate::fetch::error::FetchError::Cancelled);
                 }
                 let seconds = deadline.saturating_duration_since(Instant::now()).as_secs() + 1;
                 if shown != Some(seconds) {
@@ -134,7 +134,7 @@ impl Gate {
             }
         }
         if cancel.load(Ordering::Relaxed) {
-            return Err("Extraction cancelled.".into());
+            return Err(crate::fetch::error::FetchError::Cancelled);
         }
         Ok(Pace { gate: self })
     }

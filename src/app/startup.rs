@@ -15,6 +15,7 @@ use crate::download::gifs as gif_conversion;
 use crate::download::integrity as file_integrity;
 use crate::download::policy as download_policy;
 use crate::download::saved_files;
+use crate::extractor::pool as extractor_pool;
 use crate::fetch::archives as fetch_archives;
 use crate::fetch::batch as batch_fetch;
 use crate::fetch::request as fetch_request;
@@ -36,7 +37,6 @@ use crate::platform::storage;
 use crate::updates::checks as update_checks;
 use crate::updates::dependencies as dependency_updates;
 use crate::updates::ffmpeg as ffmpeg_setup;
-use crate::updates::worker as xtractor_worker;
 use std::{
     path::PathBuf,
     sync::{
@@ -499,7 +499,7 @@ pub async fn run() -> Result<(), crate::ui::runtime::PlatformError> {
             }
             let pending={let state=backend.lock().unwrap();state.stored_view.clone().filter(|_|state.fetch_json.is_none())};
             if let Some(view)=pending {
-                cancel.store(false,Ordering::Relaxed);app.set_is_busy(true);app.set_status("Preparing xtractor…".into());
+                cancel.store(false,Ordering::Relaxed);app.set_is_busy(true);app.set_status("Connecting to X…".into());
                 let backend=backend.clone();let ui=ui.clone();let cancel=cancel.clone();
                 tokio::task::spawn_blocking(move|| {
                     let result=view.response(true);
@@ -563,7 +563,7 @@ pub async fn run() -> Result<(), crate::ui::runtime::PlatformError> {
             app.set_progress_detail("".into());
             app.global::<MediaSelection>().invoke_clear();
             app.set_selected_media_index(-1);
-            app.set_status("Continuing with the saved xtractor cursor…".into());
+            app.set_status("Continuing from the saved position…".into());
             spawn_extraction(
                 ui.clone(),
                 options,
@@ -642,7 +642,7 @@ pub async fn run() -> Result<(), crate::ui::runtime::PlatformError> {
             app.set_is_extracting(true);
             app.set_progress(0.0);
             app.set_progress_detail("".into());
-            app.set_status("Preparing xtractor…".into());
+            app.set_status("Connecting to X…".into());
             app.set_media_items(empty_media_model());
             app.global::<MediaSelection>().invoke_clear();
             app.set_media_count(0);
@@ -1161,7 +1161,7 @@ pub async fn run() -> Result<(), crate::ui::runtime::PlatformError> {
                 return;
             }
             if let Some(path) = rfd::FileDialog::new()
-                .set_file_name("xtractor-output.json")
+                .set_file_name("fetch-output.json")
                 .add_filter("JSON", &["json"])
                 .save_file()
             {
@@ -1318,7 +1318,7 @@ pub async fn run() -> Result<(), crate::ui::runtime::PlatformError> {
     let result = app.run();
     cancel.store(true, Ordering::Relaxed);
     preview_player.shutdown();
-    xtractor_worker::shutdown().await;
+    extractor_pool::shutdown().await;
     history_db::flush();
     match &result {
         Ok(()) => session_log::info("Application stopped."),
