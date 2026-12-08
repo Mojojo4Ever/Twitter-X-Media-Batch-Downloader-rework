@@ -770,9 +770,7 @@ fn register_context(
         let Some(app) = owner.ui.upgrade() else {
             return;
         };
-        if app.get_is_busy()
-            || app.get_auth_check_busy()            || app.get_tool_update_busy()
-        {
+        if app.get_is_busy() || app.get_auth_check_busy() || app.get_tool_update_busy() {
             return;
         }
         if app.get_saved_auth_token().trim().is_empty() {

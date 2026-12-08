@@ -120,7 +120,10 @@ mod tests {
         assert_eq!(request.auth_token, "a".repeat(40));
         assert_eq!(request.cursor, "next");
         assert_eq!(request.retweets, "include");
-        assert_eq!(request.count, 100, "page size is clamped to the API maximum");
+        assert_eq!(
+            request.count, 100,
+            "page size is clamped to the API maximum"
+        );
         assert_eq!(request.media_type, "all");
         assert!(request.text_tweets && !request.no_videos);
     }

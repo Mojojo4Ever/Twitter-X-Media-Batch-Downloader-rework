@@ -259,8 +259,7 @@ pub fn register(app: &AppWindow) {
     let ui = app.as_weak();
     selection.on_toggle(move |index| {
         let Some(app) = ui.upgrade() else { return };
-        if app.get_is_busy()            || find(&app.get_media_items(), index).is_none()
-        {
+        if app.get_is_busy() || find(&app.get_media_items(), index).is_none() {
             return;
         }
         let selection = app.global::<MediaSelection>();

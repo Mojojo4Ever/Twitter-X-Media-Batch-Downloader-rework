@@ -384,9 +384,9 @@ fn load_settings_from(path: &Path) -> (AppSettings, Option<SettingsProblem>) {
     let backup = path.with_extension(format!("json.corrupt-{stamp}"));
     let problem = match fs::rename(path, &backup) {
         Ok(()) => SettingsProblem::Recovered { backup, error },
-        Err(rename) => SettingsProblem::Unusable(format!(
-            "{error}; could not move it aside: {rename}"
-        )),
+        Err(rename) => {
+            SettingsProblem::Unusable(format!("{error}; could not move it aside: {rename}"))
+        }
     };
     (AppSettings::default(), Some(problem))
 }
@@ -4012,8 +4012,15 @@ mod settings_file_tests {
         let Some(SettingsProblem::Recovered { backup, .. }) = problem else {
             panic!("expected the damaged file to be recovered, got {problem:?}");
         };
-        assert!(!path.exists(), "the damaged file was moved, not left in place");
-        assert_eq!(fs::read(&backup).unwrap(), damaged, "its bytes are kept intact");
+        assert!(
+            !path.exists(),
+            "the damaged file was moved, not left in place"
+        );
+        assert_eq!(
+            fs::read(&backup).unwrap(),
+            damaged,
+            "its bytes are kept intact"
+        );
 
         // Saving defaults afterwards must not touch the kept copy.
         assert!(save_settings_to(&path, settings));

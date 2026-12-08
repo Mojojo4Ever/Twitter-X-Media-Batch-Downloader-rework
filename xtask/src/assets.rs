@@ -15,24 +15,31 @@ const BACKGROUND_SIZE: (u32, u32) = (720, 460);
 pub fn run(root: &Path) -> Result<()> {
     render_icon(root)?;
     render_background(root)?;
-    println!("Rendered the DMG background at 1x/2x with the bundled fonts and a padded standard app icon.");
+    println!(
+        "Rendered the DMG background at 1x/2x with the bundled fonts and a padded standard app icon."
+    );
     Ok(())
 }
 
 /// Fits the logo's visible pixels within 824 px of a transparent 1024 px canvas.
 fn render_icon(root: &Path) -> Result<()> {
     let image = image::open(root.join("assets/logo/logo.png"))?.into_rgba8();
-    let visible = image.enumerate_pixels().filter(|(_, _, pixel)| pixel[3] > 0);
+    let visible = image
+        .enumerate_pixels()
+        .filter(|(_, _, pixel)| pixel[3] > 0);
     let bounds = visible.fold(None, |bounds: Option<(u32, u32, u32, u32)>, (x, y, _)| {
         Some(match bounds {
             None => (x, y, x, y),
-            Some((left, top, right, bottom)) => (left.min(x), top.min(y), right.max(x), bottom.max(y)),
+            Some((left, top, right, bottom)) => {
+                (left.min(x), top.min(y), right.max(x), bottom.max(y))
+            }
         })
     });
     let Some((left, top, right, bottom)) = bounds else {
         bail!("App icon is empty");
     };
-    let cropped = imageops::crop_imm(&image, left, top, right - left + 1, bottom - top + 1).to_image();
+    let cropped =
+        imageops::crop_imm(&image, left, top, right - left + 1, bottom - top + 1).to_image();
     let (width, height) = cropped.dimensions();
     let scale = (ICON_ARTWORK as f64 / width.max(height) as f64).min(1.0);
     let artwork = if scale < 1.0 {
@@ -63,7 +70,11 @@ fn resize_premultiplied(image: &RgbaImage, width: u32, height: u32) -> RgbaImage
         let alpha = pixel[3].clamp(0.0, 1.0);
         pixel[3] = alpha;
         for channel in &mut pixel.0[..3] {
-            *channel = if alpha > 0.0 { (*channel / alpha).clamp(0.0, 1.0) } else { 0.0 };
+            *channel = if alpha > 0.0 {
+                (*channel / alpha).clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
         }
     }
     image::DynamicImage::ImageRgba32F(resized).into_rgba8()
@@ -79,7 +90,9 @@ fn render_background(root: &Path) -> Result<()> {
     };
     let fonts = options.fontdb_mut();
     for face in ["Regular", "Medium", "Bold"] {
-        fonts.load_font_data(fs::read(root.join(format!("assets/fonts/Cera_Round_{face}.ttf")))?);
+        fonts.load_font_data(fs::read(
+            root.join(format!("assets/fonts/Cera_Round_{face}.ttf")),
+        )?);
     }
     let family = fonts
         .faces()
@@ -92,7 +105,8 @@ fn render_background(root: &Path) -> Result<()> {
     let tree = usvg::Tree::from_data(&fs::read(directory.join("dmg-background.svg"))?, &options)?;
     for (scale, suffix) in [(1, ""), (2, "@2x")] {
         let (width, height) = (BACKGROUND_SIZE.0 * scale, BACKGROUND_SIZE.1 * scale);
-        let mut pixmap = tiny_skia::Pixmap::new(width, height).context("Invalid background size")?;
+        let mut pixmap =
+            tiny_skia::Pixmap::new(width, height).context("Invalid background size")?;
         let transform = tiny_skia::Transform::from_scale(scale as f32, scale as f32);
         resvg::render(&tree, transform, &mut pixmap.as_mut());
         pixmap.save_png(directory.join(format!("dmg-background{suffix}.png")))?;

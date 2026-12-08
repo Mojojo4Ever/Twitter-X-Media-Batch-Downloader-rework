@@ -86,12 +86,28 @@ impl Alias<'_> {
 
         // A file in the volume root lives in the folder named after the volume.
         tagged(&mut out, TAG_FOLDER_NAME, volume.as_bytes());
-        tagged(&mut out, TAG_VOLUME_CREATED, &((self.volume_created * 65536.0) as u64).to_be_bytes());
-        tagged(&mut out, TAG_CREATED, &((self.created * 65536.0) as u64).to_be_bytes());
-        tagged(&mut out, TAG_CARBON_PATH, format!("{volume}:{file}").as_bytes());
+        tagged(
+            &mut out,
+            TAG_VOLUME_CREATED,
+            &((self.volume_created * 65536.0) as u64).to_be_bytes(),
+        );
+        tagged(
+            &mut out,
+            TAG_CREATED,
+            &((self.created * 65536.0) as u64).to_be_bytes(),
+        );
+        tagged(
+            &mut out,
+            TAG_CARBON_PATH,
+            format!("{volume}:{file}").as_bytes(),
+        );
         unicode(&mut out, TAG_UNICODE_FILENAME, self.file_name);
         unicode(&mut out, TAG_UNICODE_VOLUME_NAME, self.volume_name);
-        tagged(&mut out, TAG_POSIX_PATH, format!("/{}", self.file_name).as_bytes());
+        tagged(
+            &mut out,
+            TAG_POSIX_PATH,
+            format!("/{}", self.file_name).as_bytes(),
+        );
         tagged(&mut out, TAG_MOUNT_POINT, self.mount_point.as_bytes());
         out.extend((-1i16).to_be_bytes());
         out.extend(0u16.to_be_bytes());
@@ -133,7 +149,10 @@ mod tests {
             created: 3_900_000_001.0,
         };
         let record = alias.encode();
-        assert_eq!(u16::from_be_bytes([record[4], record[5]]) as usize, record.len());
+        assert_eq!(
+            u16::from_be_bytes([record[4], record[5]]) as usize,
+            record.len()
+        );
         assert_eq!(&record[6..8], &[0, 2]);
         // The 28-byte volume name keeps the first 27 bytes in Carbon form.
         assert_eq!(record[10], 27);
@@ -143,11 +162,25 @@ mod tests {
         assert_eq!(record[50] as usize, ".background.tiff".len());
         assert_eq!(&record[114..118], &23u32.to_be_bytes());
         let tags = tags(&record);
-        let value = |tag| tags.iter().find(|(t, _)| *t == tag).map(|(_, v)| v.clone()).unwrap();
-        assert_eq!(value(TAG_CARBON_PATH), b"Twitter/X Media Batch Downloader:.background.tiff");
+        let value = |tag| {
+            tags.iter()
+                .find(|(t, _)| *t == tag)
+                .map(|(_, v)| v.clone())
+                .unwrap()
+        };
+        assert_eq!(
+            value(TAG_CARBON_PATH),
+            b"Twitter/X Media Batch Downloader:.background.tiff"
+        );
         assert_eq!(value(TAG_POSIX_PATH), b"/.background.tiff");
-        assert_eq!(value(TAG_VOLUME_CREATED), ((3_900_000_000.5 * 65536.0) as u64).to_be_bytes());
+        assert_eq!(
+            value(TAG_VOLUME_CREATED),
+            ((3_900_000_000.5 * 65536.0) as u64).to_be_bytes()
+        );
         let name = value(TAG_UNICODE_VOLUME_NAME);
-        assert_eq!(u16::from_be_bytes([name[0], name[1]]) as usize, "Twitter/X Media Batch Downloader".len());
+        assert_eq!(
+            u16::from_be_bytes([name[0], name[1]]) as usize,
+            "Twitter/X Media Batch Downloader".len()
+        );
     }
 }

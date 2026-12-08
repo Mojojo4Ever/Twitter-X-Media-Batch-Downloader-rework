@@ -84,18 +84,12 @@ fn row(
     }
 }
 async fn json(client: &reqwest::Client, url: &str) -> Result<Value, String> {
-    let response = client
-        .get(url)
-        .send()
-        .await
-        .map_err(|e| e.to_string())?;
+    let response = client.get(url).send().await.map_err(|e| e.to_string())?;
     // GitHub answers 404 for /releases/latest until a repository has a release.
     if response.status() == reqwest::StatusCode::NOT_FOUND {
         return Err("No release has been published yet.".into());
     }
-    let response = response
-        .error_for_status()
-        .map_err(|e| e.to_string())?;
+    let response = response.error_for_status().map_err(|e| e.to_string())?;
     if response
         .content_length()
         .is_some_and(|size| size > 4 * 1024 * 1024)

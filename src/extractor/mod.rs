@@ -108,7 +108,8 @@ impl Runtime {
             ));
         }
         let (_, _, session) = self.session.as_mut().expect("session initialized");
-        match tokio::time::timeout(Duration::from_secs(300), extract::run(session, &request)).await {
+        match tokio::time::timeout(Duration::from_secs(300), extract::run(session, &request)).await
+        {
             Ok(Ok(data)) => Ok(data),
             Ok(Err(error)) => Err(error),
             Err(_) => Err(ExtractError::new("network", "Extraction timed out")),

@@ -238,7 +238,8 @@ fn busy(app: &AppWindow) -> bool {
     app.get_is_busy()
         || app.get_auth_check_busy()
         || app.get_account_search_busy()
-        || app.get_history_busy()        || app.get_tool_update_busy()
+        || app.get_history_busy()
+        || app.get_tool_update_busy()
 }
 pub fn register(app: &AppWindow) {
     register_with_writer(app, crate::download::engine::save_settings);
@@ -419,9 +420,8 @@ async fn check(token: &str) -> Validation {
         refresh_boundary: Default::default(),
     };
     let cancel = Arc::new(AtomicBool::new(false));
-    let operation = async {
-        crate::download::engine::run_xtractor_page(&options, 1, "", cancel.clone()).await
-    };
+    let operation =
+        async { crate::download::engine::run_xtractor_page(&options, 1, "", cancel.clone()).await };
     match tokio::time::timeout(std::time::Duration::from_secs(45), operation).await {
         Ok(Ok(data)) => {
             result.status = "valid".into();

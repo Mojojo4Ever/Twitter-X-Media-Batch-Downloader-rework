@@ -40,7 +40,10 @@ fn main() -> Result<()> {
             println!("{USAGE}");
             Ok(())
         }
-        _ => bail!("Unknown command or arguments: {}\n\n{USAGE}", show(&command)),
+        _ => bail!(
+            "Unknown command or arguments: {}\n\n{USAGE}",
+            show(&command)
+        ),
     }
 }
 

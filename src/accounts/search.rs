@@ -148,7 +148,8 @@ pub fn register(app: &AppWindow) {
             || app.get_auth_check_busy()
             || app.get_is_busy()
             || app.get_history_busy()
-            || app.get_tool_update_busy()        {
+            || app.get_tool_update_busy()
+        {
             return;
         }
         let query = match query(&input) {
