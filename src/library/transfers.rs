@@ -312,7 +312,7 @@ pub(super) fn register(app: &AppWindow, context: Context) {
                     settings.convert_gif,
                     gif_options,
                     settings.retry_attempts,
-                    owner.ui.clone(),
+                    crate::ui::progress::to_window(owner.ui.clone()),
                     owner.cancel.clone(),
                     policy,
                 )

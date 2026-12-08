@@ -8,13 +8,12 @@ use std::{
     time::Duration,
 };
 
-use crate::ui::runtime::Model;
 use futures_util::StreamExt;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tokio::{io::AsyncWriteExt, time::sleep};
 
-use crate::AppWindow;
+use crate::download::progress::{Event, Progress};
 
 use crate::platform::paths as data_paths;
 
@@ -26,7 +25,6 @@ use crate::download::naming::{
     sanitize_folder_component,
 };
 use crate::media::candidates::{MediaCandidate, collect_media, selected_media_url};
-use crate::ui::models::{refresh_ui_model, to_ui_model};
 // Used by the tests below through `use super::*`.
 #[cfg(test)]
 use crate::{
@@ -203,7 +201,7 @@ pub fn history_entry_from_response(json: String) -> Option<HistoryEntry> {
 
 pub async fn extract(
     options: ExtractionOptions,
-    ui: crate::ui::runtime::Weak<AppWindow>,
+    reporter: Progress,
     cancel: Arc<AtomicBool>,
     extraction_generation: i32,
     publish_results: bool,
@@ -275,8 +273,7 @@ pub async fn extract(
         let remaining = options.max_posts.saturating_sub(tweets.len());
         let count = options.page_size.min(remaining).clamp(1, 100);
         let page_number = pages + 1;
-        set_status(
-            ui.clone(),
+        reporter.status(
             format!("Fetching page {page_number}…"),
             if pages == 0 {
                 0.0
@@ -285,16 +282,21 @@ pub async fn extract(
             },
         );
 
-        let page_result =
-            crate::fetch::retry::page(ui.clone(), cancel.clone(), &mut token, true, |token| {
+        let page_result = crate::fetch::retry::page(
+            reporter.window(),
+            cancel.clone(),
+            &mut token,
+            true,
+            |token| {
                 let options = ExtractionOptions {
                     auth_token: token,
                     ..options.clone()
                 };
                 let (cursor, cancel) = (&cursor, cancel.clone());
                 async move { fetch_page(&options, count, cursor, cancel).await }
-            })
-            .await;
+            },
+        )
+        .await;
 
         let page = match page_result {
             Ok(page) => page,
@@ -326,7 +328,7 @@ pub async fn extract(
             .and_then(Value::as_array)
             .ok_or_else(|| "X returned a page without a tweets list.".to_owned())?;
         publish_account_preview(
-            ui.clone(),
+            reporter.window(),
             extraction_generation,
             publish_results,
             &account,
@@ -398,39 +400,11 @@ pub async fn extract(
             break;
         }
         if !is_continuation {
-            let ui_candidates = publish_results.then(|| candidates.clone());
-            let media_count = candidates.len().min(i32::MAX as usize) as i32;
-            let has_more = response_has_more && !next.is_empty();
-            let ui_for_update = ui.clone();
-            let _ = crate::ui::runtime::invoke_from_event_loop(move || {
-                if let Some(app) = ui_for_update.upgrade()
-                    && app.get_is_busy()
-                    && app.get_extraction_generation() == extraction_generation
-                {
-                    if let Some(ui_candidates) = ui_candidates {
-                        app.set_media_items(to_ui_model(&ui_candidates));
-                        app.set_media_count(media_count);
-                        app.set_has_more(has_more);
-                    } else if !app.get_library().job.is_empty() {
-                        app.update_library(|data| {
-                            if let Some(job) = data.queue.iter_mut().find(|job| job.key == data.job)
-                            {
-                                job.media_count = media_count;
-                            }
-                        });
-                    } else {
-                        let rows = app.get_batch_fetch_items();
-                        for index in 0..rows.row_count() {
-                            if let Some(mut row) = rows.row_data(index)
-                                && row.status == "Fetching"
-                            {
-                                row.media_count = media_count;
-                                rows.set_row_data(index, row);
-                                break;
-                            }
-                        }
-                    }
-                }
+            reporter.report(Event::FetchedPage {
+                generation: extraction_generation,
+                media: publish_results.then(|| candidates.clone()),
+                media_count: candidates.len().min(i32::MAX as usize) as i32,
+                has_more: response_has_more && !next.is_empty(),
             });
         }
         cursor = next;
@@ -520,7 +494,7 @@ pub async fn download_profile_image(
     output: PathBuf,
     folder_format: String,
     retry_attempts: usize,
-    ui: crate::ui::runtime::Weak<AppWindow>,
+    reporter: Progress,
     cancel: Arc<AtomicBool>,
     policy: crate::download::policy::Options,
 ) -> Result<PathBuf, String> {
@@ -551,7 +525,7 @@ pub async fn download_profile_image(
         &directory,
         0,
         "{handle}_{type}",
-        ui,
+        reporter,
         cancel,
         None,
         retry_attempts,
@@ -579,7 +553,7 @@ pub async fn download_all(
     convert_gif: bool,
     gif_options: crate::download::gifs::Options,
     backend: Arc<Mutex<BackendState>>,
-    ui: crate::ui::runtime::Weak<AppWindow>,
+    reporter: Progress,
     cancel: Arc<AtomicBool>,
     policy: crate::download::policy::Options,
 ) -> DownloadSummary {
@@ -632,7 +606,7 @@ pub async fn download_all(
             .iter()
             .any(|index| candidates[*index].media_type == "animated_gif")
         && let Err(error) =
-            crate::updates::ffmpeg::ensure_available(ui.clone(), cancel.clone(), true).await
+            crate::updates::ffmpeg::ensure_available(reporter.window(), cancel.clone(), true).await
     {
         return DownloadSummary {
             message: format!("Could not prepare FFmpeg: {error}"),
@@ -644,7 +618,7 @@ pub async fn download_all(
             .iter()
             .any(|index| metadata_eligible(&candidates[*index], convert_gif))
     {
-        match crate::download::metadata::ensure_available(ui.clone(), cancel.clone()).await {
+        match crate::download::metadata::ensure_available(reporter.window(), cancel.clone()).await {
             Ok(path) => Some(path),
             Err(error) => {
                 return DownloadSummary {
@@ -673,7 +647,7 @@ pub async fn download_all(
         .map(|(slot, index)| {
             let candidate = candidates[index].clone();
             let client = client.clone();
-            let ui = ui.clone();
+            let reporter = reporter.clone();
             let cancel = cancel.clone();
             let transfer = TransferSlot {
                 metrics: metrics.clone(),
@@ -711,7 +685,7 @@ pub async fn download_all(
                         &item_output_dir,
                         download_item.media_index,
                         &template,
-                        ui,
+                        reporter,
                         cancel.clone(),
                         Some(transfer),
                         retry_attempts,
@@ -810,8 +784,8 @@ pub async fn download_all(
                     .clone_from(&candidates[index].saved_sha256);
             }
         }
-        set_status(ui.clone(), "Downloading media…".into(), progress);
-        set_transfer_detail(ui.clone(), detail);
+        reporter.status("Downloading media…", progress);
+        reporter.detail(detail);
         if paged {
             row_updates.push(candidates[index].clone());
         }
@@ -821,12 +795,7 @@ pub async fn download_all(
             } else {
                 candidates.clone()
             };
-            let ui = ui.clone();
-            let _ = crate::ui::runtime::invoke_from_event_loop(move || {
-                if let Some(app) = ui.upgrade() {
-                    refresh_ui_model(&app, &updated);
-                }
-            });
+            reporter.report(Event::Rows(updated));
         }
     }
     let progress = if cancelled {
@@ -843,13 +812,8 @@ pub async fn download_all(
     } else {
         candidates.clone()
     };
-    let ui = ui.clone();
-    let _ = crate::ui::runtime::invoke_from_event_loop(move || {
-        if let Some(app) = ui.upgrade() {
-            refresh_ui_model(&app, &updated_candidates);
-            app.set_progress(progress);
-        }
-    });
+    reporter.report(Event::Rows(updated_candidates));
+    reporter.report(Event::Progress(progress));
     let message = if cancelled {
         format!("Download cancelled · {success} of {total} files saved.")
     } else if failed == 0 {
@@ -885,7 +849,7 @@ pub async fn download_selected_file(
     convert_gif: bool,
     gif_options: crate::download::gifs::Options,
     retry_attempts: usize,
-    ui: crate::ui::runtime::Weak<AppWindow>,
+    reporter: Progress,
     cancel: Arc<AtomicBool>,
     policy: crate::download::policy::Options,
 ) -> Result<(PathBuf, Option<String>), String> {
@@ -907,10 +871,10 @@ pub async fn download_selected_file(
         .build()
         .map_err(|error| format!("Could not initialize the downloader: {error}"))?;
     if convert_gif && item.media_type == "animated_gif" {
-        crate::updates::ffmpeg::ensure_available(ui.clone(), cancel.clone(), true).await?;
+        crate::updates::ffmpeg::ensure_available(reporter.window(), cancel.clone(), true).await?;
     }
     let metadata_tool = if policy.embed_metadata && metadata_eligible(&item, convert_gif) {
-        Some(crate::download::metadata::ensure_available(ui.clone(), cancel.clone()).await?)
+        Some(crate::download::metadata::ensure_available(reporter.window(), cancel.clone()).await?)
     } else {
         None
     };
@@ -922,7 +886,7 @@ pub async fn download_selected_file(
         &output_dir,
         item.media_index,
         &filename_format,
-        ui,
+        reporter,
         cancel.clone(),
         None,
         retry_attempts,
@@ -1048,7 +1012,7 @@ async fn download_one(
     output_dir: &Path,
     index: usize,
     filename_format: &str,
-    ui: crate::ui::runtime::Weak<AppWindow>,
+    reporter: Progress,
     cancel: Arc<AtomicBool>,
     aggregate: Option<TransferSlot>,
     retry_attempts: usize,
@@ -1059,7 +1023,7 @@ async fn download_one(
         output_dir,
         index,
         filename_format,
-        ui,
+        reporter,
         cancel,
         aggregate,
         retry_attempts,
@@ -1074,7 +1038,7 @@ async fn download_one_with_policy(
     output_dir: &Path,
     index: usize,
     filename_format: &str,
-    ui: crate::ui::runtime::Weak<AppWindow>,
+    reporter: Progress,
     cancel: Arc<AtomicBool>,
     aggregate: Option<TransferSlot>,
     retry_attempts: usize,
@@ -1091,7 +1055,7 @@ async fn download_one_with_policy(
             output_dir,
             index,
             filename_format,
-            ui.clone(),
+            reporter.clone(),
             cancel.clone(),
             aggregate.clone(),
             throttle.clone(),
@@ -1120,7 +1084,7 @@ async fn download_one_with_policy(
                     attempt + 2,
                     retries + 1
                 );
-                let _ = ui.upgrade_in_event_loop(move |app| app.set_status(message));
+                reporter.message(message);
                 tokio::select! {
                     _ = sleep(delay) => {},
                     _ = wait_for_cancel(cancel.clone()) => return Err(DownloadError::Cancelled),
@@ -1141,7 +1105,7 @@ async fn download_attempt(
     output_dir: &Path,
     index: usize,
     filename_format: &str,
-    ui: crate::ui::runtime::Weak<AppWindow>,
+    reporter: Progress,
     cancel: Arc<AtomicBool>,
     aggregate: Option<TransferSlot>,
     throttle: Arc<crate::download::policy::Throttle>,
@@ -1185,7 +1149,7 @@ async fn download_attempt(
             .lock()
             .unwrap_or_else(|error| error.into_inner())
             .detail();
-        set_transfer_detail(ui.clone(), detail);
+        reporter.detail(detail);
     }
     // Atomically reserve .part files so parallel downloads with identical
     // filename templates cannot write to the same destination.
@@ -1254,7 +1218,7 @@ async fn download_attempt(
                     .lock()
                     .unwrap_or_else(|error| error.into_inner())
                     .detail();
-                set_transfer_detail(ui.clone(), detail);
+                reporter.detail(detail);
             }
             last_progress = std::time::Instant::now();
         }
@@ -1275,7 +1239,7 @@ async fn download_attempt(
             .lock()
             .unwrap_or_else(|error| error.into_inner())
             .detail();
-        set_transfer_detail(ui, detail);
+        reporter.detail(detail);
     }
     Ok(output_path)
 }
@@ -1397,13 +1361,14 @@ mod retry_tests {
             username: path.into(),
             ..Default::default()
         };
+        let (reporter, events) = crate::download::progress::Progress::recording();
         let successful = download_one(
             &client,
             &item("retry"),
             &fixture.0,
             0,
             "{handle}",
-            crate::ui::runtime::Weak::default(),
+            reporter,
             Arc::new(AtomicBool::new(false)),
             None,
             2,
@@ -1412,6 +1377,16 @@ mod retry_tests {
         .unwrap();
         assert_eq!(std::fs::read(successful).unwrap(), b"complete");
         assert_eq!(requests.lock().unwrap()["/retry.jpg"], 3);
+        // Each retry is shown in the status line, without moving the progress bar.
+        let retries = [
+            "Retrying file 1 · attempt 2 of 3…",
+            "Retrying file 1 · attempt 3 of 3…",
+        ]
+        .map(|text| crate::download::progress::Event::Status {
+            text: text.into(),
+            progress: None,
+        });
+        assert_eq!(*events.lock().unwrap(), retries);
         assert!(
             download_one(
                 &client,
@@ -1419,7 +1394,7 @@ mod retry_tests {
                 &fixture.0,
                 0,
                 "{handle}",
-                crate::ui::runtime::Weak::default(),
+                crate::download::progress::Progress::recording().0,
                 Arc::new(AtomicBool::new(false)),
                 None,
                 5
@@ -1435,7 +1410,7 @@ mod retry_tests {
                 &fixture.0,
                 0,
                 "{handle}",
-                crate::ui::runtime::Weak::default(),
+                crate::download::progress::Progress::recording().0,
                 Arc::new(AtomicBool::new(false)),
                 None,
                 0
@@ -1455,7 +1430,7 @@ mod retry_tests {
                 &folder,
                 0,
                 "{handle}",
-                crate::ui::runtime::Weak::default(),
+                crate::download::progress::Progress::recording().0,
                 flag,
                 None,
                 5,
@@ -1489,23 +1464,6 @@ async fn wait_for_cancel(cancel: Arc<AtomicBool>) {
     while !cancel.load(Ordering::Relaxed) {
         sleep(Duration::from_millis(100)).await;
     }
-}
-
-fn set_status(ui: crate::ui::runtime::Weak<AppWindow>, status: String, progress: f32) {
-    let _ = crate::ui::runtime::invoke_from_event_loop(move || {
-        if let Some(app) = ui.upgrade() {
-            app.set_status(status);
-            app.set_progress(progress.clamp(0.0, 100.0));
-        }
-    });
-}
-
-fn set_transfer_detail(ui: crate::ui::runtime::Weak<AppWindow>, detail: String) {
-    let _ = crate::ui::runtime::invoke_from_event_loop(move || {
-        if let Some(app) = ui.upgrade() {
-            app.set_progress_detail(detail);
-        }
-    });
 }
 
 #[cfg(test)]
@@ -1780,7 +1738,7 @@ mod quality_tests {
                 false,
                 crate::download::gifs::Options::default(),
                 backend.clone(),
-                crate::ui::runtime::Weak::default(),
+                crate::download::progress::Progress::recording().0,
                 Arc::new(AtomicBool::new(false)),
                 crate::download::policy::Options::default(),
             )
@@ -1875,7 +1833,7 @@ mod quality_tests {
             false,
             crate::download::gifs::Options::default(),
             backend.clone(),
-            crate::ui::runtime::Weak::default(),
+            crate::download::progress::Progress::recording().0,
             Arc::new(AtomicBool::new(false)),
             crate::download::policy::Options::default(),
         )
@@ -1956,7 +1914,7 @@ mod policy_tests {
             false,
             crate::download::gifs::Options::default(),
             backend.clone(),
-            crate::ui::runtime::Weak::default(),
+            crate::download::progress::Progress::recording().0,
             Arc::new(AtomicBool::new(false)),
             crate::download::policy::Options {
                 separate_types: true,
@@ -2054,7 +2012,7 @@ mod metadata_download_tests {
             false,
             crate::download::gifs::Options::default(),
             0,
-            crate::ui::runtime::Weak::default(),
+            crate::download::progress::Progress::recording().0,
             cancel.clone(),
             policy,
         )
@@ -2090,7 +2048,7 @@ mod metadata_download_tests {
             false,
             crate::download::gifs::Options::default(),
             state.clone(),
-            crate::ui::runtime::Weak::default(),
+            crate::download::progress::Progress::recording().0,
             cancel,
             policy,
         )
@@ -2137,7 +2095,7 @@ mod text_tests {
                 &fixture.0,
                 0,
                 "same",
-                crate::ui::runtime::Weak::default(),
+                crate::download::progress::Progress::recording().0,
                 cancel.clone(),
                 None,
                 0,
@@ -2212,7 +2170,7 @@ mod overall_progress_tests {
             candidates: candidates.clone(),
             ..Default::default()
         }));
-        let app = AppWindow::new().unwrap();
+        let app = crate::AppWindow::new().unwrap();
         app.set_progress(0.0);
         let task = tokio::spawn(download_all(
             candidates,
@@ -2229,7 +2187,7 @@ mod overall_progress_tests {
             false,
             crate::download::gifs::Options::default(),
             backend,
-            app.as_weak(),
+            crate::ui::progress::to_window(app.as_weak()),
             Arc::new(AtomicBool::new(false)),
             crate::download::policy::Options::default(),
         ));

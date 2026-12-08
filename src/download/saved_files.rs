@@ -377,7 +377,7 @@ pub(crate) mod tests {
             false,
             crate::download::gifs::Options::default(),
             backend.clone(),
-            crate::ui::runtime::Weak::default(),
+            crate::download::progress::Progress::recording().0,
             Arc::new(AtomicBool::new(false)),
             crate::download::policy::Options::default(),
         )

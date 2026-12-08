@@ -108,7 +108,7 @@ pub(crate) fn spawn_extraction_job(
 
         let result = downloader::extract(
             options,
-            ui.clone(),
+            crate::ui::progress::to_window(ui.clone()),
             cancel.clone(),
             generation,
             publish_results,
