@@ -79,6 +79,11 @@ xattr -dr com.apple.quarantine /Applications/TwitterXMediaBatchDownloader.app
 
 ![image](https://github.com/user-attachments/assets/8e81dd8f-f8be-4254-9cf6-cacfa97743e9)
 
+### Where saved tokens are kept
+
+- **Windows:** saved auth tokens are kept in **Windows Credential Manager** under your Windows account, not in `config.json`. They stay on that computer: copying the app folder to another PC does not copy them, so add them again there. Tokens saved by an older version move there the first time the app starts.
+- **macOS and Linux:** saved auth tokens are kept in `config.json` in the app's data folder.
+
 ## Disclaimer
 
 Twitter/X Media Batch Downloader is an independent open-source project, not affiliated with or endorsed by X Corp. Media is downloaded directly from X to your device, and you are responsible for how you use it, including respecting copyright and X's Terms of Service.

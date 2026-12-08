@@ -4,3 +4,4 @@ pub(crate) mod logs;
 pub(crate) mod paths;
 pub(crate) mod renderer;
 pub(crate) mod storage;
+pub(crate) mod vault;
