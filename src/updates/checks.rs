@@ -2,9 +2,16 @@ use crate::AppWindow;
 use crate::UpdateInfo;
 use serde_json::Value;
 use std::{process::Stdio, time::Duration};
-const APP_API: &str =
-    "https://api.github.com/repos/afkarxyz/Twitter-X-Media-Batch-Downloader/releases/latest";
-const APP_RELEASES: &str = "https://github.com/afkarxyz/Twitter-X-Media-Batch-Downloader/releases";
+const APP_RELEASES: &str = crate::RELEASES_URL;
+const USER_AGENT: &str = concat!("TwitterXMediaBatchDownloader/", env!("CARGO_PKG_VERSION"));
+
+/// The GitHub API address of this build's latest release.
+fn app_api() -> String {
+    let slug = crate::REPOSITORY_URL
+        .trim_start_matches("https://github.com/")
+        .trim_end_matches('/');
+    format!("https://api.github.com/repos/{slug}/releases/latest")
+}
 const FFMPEG_API: &str = "https://api.github.com/repos/spotbye/Dependencies/releases?per_page=100";
 const FFMPEG_RELEASES: &str = "https://github.com/spotbye/Dependencies/releases";
 const EXIF_API: &str = "https://sourceforge.net/projects/exiftool/best_release.json";
@@ -81,7 +88,12 @@ async fn json(client: &reqwest::Client, url: &str) -> Result<Value, String> {
         .get(url)
         .send()
         .await
-        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())?;
+    // GitHub answers 404 for /releases/latest until a repository has a release.
+    if response.status() == reqwest::StatusCode::NOT_FOUND {
+        return Err("No release has been published yet.".into());
+    }
+    let response = response
         .error_for_status()
         .map_err(|e| e.to_string())?;
     if response
@@ -188,12 +200,13 @@ fn exif_latest(data: &Value) -> Result<String, String> {
 }
 pub async fn check() -> Result<Vec<UpdateInfo>, String> {
     let client = crate::network::proxy::builder()
-        .user_agent("TwitterXMediaBatchDownloader/6.0")
+        .user_agent(USER_AGENT)
         .timeout(Duration::from_secs(30))
         .build()
         .map_err(|e| e.to_string())?;
+    let app_api = app_api();
     let (app, ffmpeg, exif, installed_ffmpeg, installed_exif) = tokio::join!(
-        json(&client, APP_API),
+        json(&client, &app_api),
         json(&client, FFMPEG_API),
         json(&client, EXIF_API),
         installed_ffmpeg(),
@@ -229,11 +242,11 @@ pub fn startup(app: &AppWindow) {
     tokio::spawn(async move {
         let result = async {
             let client = crate::network::proxy::builder()
-                .user_agent("TwitterXMediaBatchDownloader/6.0")
+                .user_agent(USER_AGENT)
                 .timeout(Duration::from_secs(15))
                 .build()
                 .map_err(|e| e.to_string())?;
-            app_latest(&json(&client, APP_API).await?)
+            app_latest(&json(&client, &app_api()).await?)
         }
         .await;
         if let Ok(latest) = result
@@ -276,6 +289,16 @@ pub fn register(app: &AppWindow) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn update_checks_and_links_use_this_builds_repository() {
+        assert_eq!(
+            app_api(),
+            "https://api.github.com/repos/Mojojo4Ever/Twitter-X-Media-Batch-Downloader-rework/releases/latest"
+        );
+        assert_eq!(APP_RELEASES, format!("{}/releases", crate::REPOSITORY_URL));
+        assert!(!crate::REPOSITORY_URL.contains("afkarxyz"));
+        assert!(USER_AGENT.ends_with(env!("CARGO_PKG_VERSION")));
+    }
     #[test]
     fn versions_and_failed_checks_are_not_confused_with_up_to_date() {
         assert_eq!(

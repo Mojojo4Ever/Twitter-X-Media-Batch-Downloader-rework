@@ -2,14 +2,18 @@
 
 ### `Twitter/X Media Batch Downloader`<br><sub><sup>Downloads original-quality images and videos from Twitter/X accounts.</sup></sub>
 
-[![Stars](https://img.shields.io/github/stars/afkarxyz/Twitter-X-Media-Batch-Downloader?color=ffcb47&labelColor=black&logo=github&label=Stars)](https://github.com/afkarxyz/Twitter-X-Media-Batch-Downloader/stargazers)
-[![Downloads](https://img.shields.io/github/downloads/afkarxyz/Twitter-X-Media-Batch-Downloader/total?color=22c55e&labelColor=black&logo=github&label=Downloads)](https://github.com/afkarxyz/Twitter-X-Media-Batch-Downloader/releases)
-[![Release](https://img.shields.io/github/v/release/afkarxyz/Twitter-X-Media-Batch-Downloader?color=8b5cf6&labelColor=black&logo=github&label=Release)](https://github.com/afkarxyz/Twitter-X-Media-Batch-Downloader/releases/latest)
-[![Windows](https://img.shields.io/badge/Windows-369eff?labelColor=black&logo=data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI1MTIiIGhlaWdodD0iNTEyIiB2aWV3Qm94PSIwIDAgMjAgMjAiPjxwYXRoIGZpbGw9IiNmZmZmZmYiIGZpbGwtcnVsZT0iZXZlbm9kZCIgZD0iTTIwIDEwLjg3M1YyMEw4LjQ3OSAxOC41MzdsLjAwMS03LjY2NEgyMFptLTEzLjEyIDBsLS4wMDEgNy40NjFMMCAxNy40NjF2LTYuNTg4aDYuODhaTTIwIDkuMjczSDguNDhsLS4wMDEtNy44MUwyMCAwdjkuMjczWk02Ljg3OSAxLjY2NmwuMDAxIDcuNjA3SDBWMi41MzlsNi44NzktLjg3M1oiLz48L3N2Zz4=)](https://github.com/afkarxyz/Twitter-X-Media-Batch-Downloader/releases/latest)
-[![macOS](https://img.shields.io/badge/macOS-FFFFFF?labelColor=black&logo=apple&logoColor=white)](https://github.com/afkarxyz/Twitter-X-Media-Batch-Downloader/releases/latest)
-[![Linux](https://img.shields.io/badge/Linux-FCC624?labelColor=black&logo=linux&logoColor=white)](https://github.com/afkarxyz/Twitter-X-Media-Batch-Downloader/releases/latest)
+[![Stars](https://img.shields.io/github/stars/Mojojo4Ever/Twitter-X-Media-Batch-Downloader-rework?color=ffcb47&labelColor=black&logo=github&label=Stars)](https://github.com/Mojojo4Ever/Twitter-X-Media-Batch-Downloader-rework/stargazers)
+[![Downloads](https://img.shields.io/github/downloads/Mojojo4Ever/Twitter-X-Media-Batch-Downloader-rework/total?color=22c55e&labelColor=black&logo=github&label=Downloads)](https://github.com/Mojojo4Ever/Twitter-X-Media-Batch-Downloader-rework/releases)
+[![Release](https://img.shields.io/github/v/release/Mojojo4Ever/Twitter-X-Media-Batch-Downloader-rework?color=8b5cf6&labelColor=black&logo=github&label=Release)](https://github.com/Mojojo4Ever/Twitter-X-Media-Batch-Downloader-rework/releases/latest)
+[![Windows](https://img.shields.io/badge/Windows-369eff?labelColor=black&logo=data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI1MTIiIGhlaWdodD0iNTEyIiB2aWV3Qm94PSIwIDAgMjAgMjAiPjxwYXRoIGZpbGw9IiNmZmZmZmYiIGZpbGwtcnVsZT0iZXZlbm9kZCIgZD0iTTIwIDEwLjg3M1YyMEw4LjQ3OSAxOC41MzdsLjAwMS03LjY2NEgyMFptLTEzLjEyIDBsLS4wMDEgNy40NjFMMCAxNy40NjF2LTYuNTg4aDYuODhaTTIwIDkuMjczSDguNDhsLS4wMDEtNy44MUwyMCAwdjkuMjczWk02Ljg3OSAxLjY2NmwuMDAxIDcuNjA3SDBWMi41MzlsNi44NzktLjg3M1oiLz48L3N2Zz4=)](https://github.com/Mojojo4Ever/Twitter-X-Media-Batch-Downloader-rework/releases/latest)
+[![macOS](https://img.shields.io/badge/macOS-FFFFFF?labelColor=black&logo=apple&logoColor=white)](https://github.com/Mojojo4Ever/Twitter-X-Media-Batch-Downloader-rework/releases/latest)
+[![Linux](https://img.shields.io/badge/Linux-FCC624?labelColor=black&logo=linux&logoColor=white)](https://github.com/Mojojo4Ever/Twitter-X-Media-Batch-Downloader-rework/releases/latest)
 
 <br>
+
+> This is a rework fork of [afkarxyz/Twitter-X-Media-Batch-Downloader](https://github.com/afkarxyz/Twitter-X-Media-Batch-Downloader).
+> Builds from this repository check this repository for updates. The userscript, Chrome
+> extension and web app linked below are the upstream author's projects.
 
 ## Screenshots
 
@@ -25,7 +29,7 @@
 | --- | --- |
 | ![History of fetched accounts with media counts](assets/screenshot/history.png) | ![Media viewer with post details and download actions](assets/screenshot/preview.png) |
 
-### [Download](https://github.com/afkarxyz/Twitter-X-Media-Batch-Downloader/releases)
+### [Download](https://github.com/Mojojo4Ever/Twitter-X-Media-Batch-Downloader-rework/releases)
 
 - If you're familiar with userscripts, install it [**here**](https://greasyfork.org/en/scripts/523157)
 
