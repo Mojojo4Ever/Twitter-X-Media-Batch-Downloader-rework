@@ -483,9 +483,10 @@ impl<T: Clone + 'static> Model for FilterModel<T> {
         }
     }
 }
+type Compare<T> = Box<dyn Fn(&T, &T) -> std::cmp::Ordering>;
 pub struct SortModel<T: Clone + 'static> {
     source: ModelRc<T>,
-    compare: Box<dyn Fn(&T, &T) -> std::cmp::Ordering>,
+    compare: Compare<T>,
     index: RefCell<RowIndex>,
 }
 impl<T: Clone + 'static> SortModel<T> {

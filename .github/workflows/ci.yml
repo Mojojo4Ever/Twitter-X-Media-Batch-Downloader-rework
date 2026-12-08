@@ -56,10 +56,9 @@ jobs:
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers
 
-      # Deny-level lints fail the job. Warnings are reported but allowed for now:
-      # most are too-many-arguments in modules the refactor phase splits up.
+      # Any clippy warning fails the job, so new ones are fixed when they appear.
       - name: Clippy
-        run: cargo clippy --locked --workspace --all-targets
+        run: cargo clippy --locked --workspace --all-targets -- -D warnings
 
       - name: Tests
         run: cargo test --locked --workspace

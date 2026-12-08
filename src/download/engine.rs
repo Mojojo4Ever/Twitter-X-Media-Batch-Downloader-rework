@@ -487,17 +487,49 @@ fn metadata_eligible(item: &MediaCandidate, convert_gif: bool) -> bool {
         && crate::download::metadata::EXTENSIONS.contains(&file_extension(item).as_str())
 }
 
+/// Where and how downloaded media is saved: the user's download settings.
+#[derive(Clone, Default)]
+pub struct SaveOptions {
+    pub output_dir: PathBuf,
+    pub filename_format: String,
+    pub folder_name_format: String,
+    /// Used instead of the folder name rendered from `folder_name_format`.
+    pub folder_name_override: Option<String>,
+    pub video_quality: String,
+    pub image_size: String,
+    pub concurrent_downloads: usize,
+    pub retry_attempts: usize,
+    pub convert_gif: bool,
+    pub gif_options: crate::download::gifs::Options,
+    pub policy: crate::download::policy::Options,
+}
+
+/// What every file of one download shares.
+#[derive(Clone)]
+struct Shared {
+    client: reqwest::Client,
+    throttle: Arc<crate::download::policy::Throttle>,
+    reporter: Progress,
+    cancel: Arc<AtomicBool>,
+}
+
+/// Saves an account's profile image or banner. Uses the output folder, folder
+/// name format, retry attempts and policy of `save`.
 pub async fn download_profile_image(
     json: String,
     kind: String,
     size: String,
-    output: PathBuf,
-    folder_format: String,
-    retry_attempts: usize,
+    save: SaveOptions,
     reporter: Progress,
     cancel: Arc<AtomicBool>,
-    policy: crate::download::policy::Options,
 ) -> Result<PathBuf, String> {
+    let SaveOptions {
+        output_dir: output,
+        folder_name_format: folder_format,
+        retry_attempts,
+        policy,
+        ..
+    } = save;
     let url = profile_image_url(&json, &kind, &size)
         .ok_or("This account has no downloadable profile image.")?;
     let username = account_profile_username(&json);
@@ -519,17 +551,20 @@ pub async fn download_profile_image(
         .connect_timeout(crate::network::timeouts::connect())
         .build()
         .map_err(|error| error.to_string())?;
+    let shared = Shared {
+        client,
+        throttle,
+        reporter,
+        cancel,
+    };
     download_one_with_policy(
-        &client,
+        &shared,
         &candidate,
         &directory,
         0,
         "{handle}_{type}",
-        reporter,
-        cancel,
         None,
         retry_attempts,
-        throttle,
     )
     .await
     .map_err(|error| match error {
@@ -538,25 +573,30 @@ pub async fn download_profile_image(
     })
 }
 
+/// Downloads the media `media_filter` selects ("selected" uses
+/// `selected_indices`), skipping files that are already saved.
 pub async fn download_all(
     mut candidates: Vec<MediaCandidate>,
     media_filter: &str,
-    output_dir: PathBuf,
-    filename_format: String,
-    folder_name_format: String,
-    folder_name_override: Option<String>,
-    video_quality: String,
-    image_size: String,
-    concurrent_downloads: usize,
-    retry_attempts: usize,
     selected_indices: Vec<usize>,
-    convert_gif: bool,
-    gif_options: crate::download::gifs::Options,
+    save: SaveOptions,
     backend: Arc<Mutex<BackendState>>,
     reporter: Progress,
     cancel: Arc<AtomicBool>,
-    policy: crate::download::policy::Options,
 ) -> DownloadSummary {
+    let SaveOptions {
+        output_dir,
+        filename_format,
+        folder_name_format,
+        folder_name_override,
+        video_quality,
+        image_size,
+        concurrent_downloads,
+        retry_attempts,
+        convert_gif,
+        gif_options,
+        policy,
+    } = save;
     crate::download::saved_files::reconcile(&mut candidates);
     backend
         .lock()
@@ -641,13 +681,18 @@ pub async fn download_all(
             .iter()
             .map(|index| candidates[*index].media_type.as_str()),
     );
+    let shared = Shared {
+        client,
+        throttle,
+        reporter: reporter.clone(),
+        cancel: cancel.clone(),
+    };
     let jobs = pending
         .into_iter()
         .enumerate()
         .map(|(slot, index)| {
             let candidate = candidates[index].clone();
-            let client = client.clone();
-            let reporter = reporter.clone();
+            let shared = shared.clone();
             let cancel = cancel.clone();
             let transfer = TransferSlot {
                 metrics: metrics.clone(),
@@ -662,7 +707,6 @@ pub async fn download_all(
                 item_output_dir = item_output_dir
                     .join(crate::download::policy::media_folder(&candidate.media_type));
             }
-            let throttle = throttle.clone();
             let mut download_item = candidate.clone();
             download_item.url = selected_media_url(&candidate, &video_quality, &image_size);
             let template = filename_format.clone();
@@ -680,16 +724,13 @@ pub async fn download_all(
                         .await
                         .map_err(|error| DownloadError::Failed(error.to_string()))?;
                     let path = download_one_with_policy(
-                        &client,
+                        &shared,
                         &download_item,
                         &item_output_dir,
                         download_item.media_index,
                         &template,
-                        reporter,
-                        cancel.clone(),
                         Some(transfer),
                         retry_attempts,
-                        throttle,
                     )
                     .await?;
                     if convert_gif && download_item.media_type == "animated_gif" {
@@ -831,22 +872,26 @@ pub async fn download_all(
     DownloadSummary { message, progress }
 }
 
+/// Downloads one media item. Returns its path and any metadata warning.
 pub async fn download_selected_file(
     item: MediaCandidate,
-    _index: usize,
-    output_dir: PathBuf,
-    filename_format: String,
-    folder_name_format: String,
-    folder_name_override: Option<String>,
-    video_quality: String,
-    image_size: String,
-    convert_gif: bool,
-    gif_options: crate::download::gifs::Options,
-    retry_attempts: usize,
+    save: SaveOptions,
     reporter: Progress,
     cancel: Arc<AtomicBool>,
-    policy: crate::download::policy::Options,
 ) -> Result<(PathBuf, Option<String>), String> {
+    let SaveOptions {
+        output_dir,
+        filename_format,
+        folder_name_format,
+        folder_name_override,
+        video_quality,
+        image_size,
+        retry_attempts,
+        convert_gif,
+        gif_options,
+        policy,
+        ..
+    } = save;
     let folder_name = folder_name_override
         .as_deref()
         .map(|name| sanitize_folder_component(name, &item.username))
@@ -874,17 +919,20 @@ pub async fn download_selected_file(
     };
     let mut selected = item.clone();
     selected.url = selected_media_url(&item, &video_quality, &image_size);
+    let shared = Shared {
+        client,
+        throttle,
+        reporter,
+        cancel: cancel.clone(),
+    };
     let path = download_one_with_policy(
-        &client,
+        &shared,
         &selected,
         &output_dir,
         item.media_index,
         &filename_format,
-        reporter,
-        cancel.clone(),
         None,
         retry_attempts,
-        throttle,
     )
     .await
     .map_err(|error| match error {
@@ -999,60 +1047,59 @@ fn transfer_detail(downloaded: u64, total: Option<u64>) -> String {
     }
 }
 
+/// Downloads `item` as media 0 with no pacing, for tests.
 #[cfg(test)]
 async fn download_one(
     client: &reqwest::Client,
     item: &MediaCandidate,
     output_dir: &Path,
-    index: usize,
     filename_format: &str,
     reporter: Progress,
     cancel: Arc<AtomicBool>,
-    aggregate: Option<TransferSlot>,
     retry_attempts: usize,
 ) -> Result<PathBuf, DownloadError> {
-    download_one_with_policy(
-        client,
-        item,
-        output_dir,
-        index,
-        filename_format,
+    let shared = Shared {
+        client: client.clone(),
+        throttle: crate::download::policy::Throttle::new(Default::default()),
         reporter,
         cancel,
-        aggregate,
+    };
+    download_one_with_policy(
+        &shared,
+        item,
+        output_dir,
+        0,
+        filename_format,
+        None,
         retry_attempts,
-        crate::download::policy::Throttle::new(Default::default()),
     )
     .await
 }
 
 async fn download_one_with_policy(
-    client: &reqwest::Client,
+    shared: &Shared,
     item: &MediaCandidate,
     output_dir: &Path,
     index: usize,
     filename_format: &str,
-    reporter: Progress,
-    cancel: Arc<AtomicBool>,
     aggregate: Option<TransferSlot>,
     retry_attempts: usize,
-    throttle: Arc<crate::download::policy::Throttle>,
 ) -> Result<PathBuf, DownloadError> {
+    let Shared {
+        reporter, cancel, ..
+    } = shared;
     let retries = retry_attempts.min(5);
     for attempt in 0..=retries {
         if cancel.load(Ordering::Relaxed) {
             return Err(DownloadError::Cancelled);
         }
         match download_attempt(
-            client,
+            shared,
             item,
             output_dir,
             index,
             filename_format,
-            reporter.clone(),
-            cancel.clone(),
             aggregate.clone(),
-            throttle.clone(),
         )
         .await
         {
@@ -1094,20 +1141,23 @@ async fn download_one_with_policy(
 }
 
 async fn download_attempt(
-    client: &reqwest::Client,
+    shared: &Shared,
     item: &MediaCandidate,
     output_dir: &Path,
     index: usize,
     filename_format: &str,
-    reporter: Progress,
-    cancel: Arc<AtomicBool>,
     aggregate: Option<TransferSlot>,
-    throttle: Arc<crate::download::policy::Throttle>,
 ) -> Result<PathBuf, DownloadError> {
+    let Shared {
+        client,
+        throttle,
+        reporter,
+        cancel,
+    } = shared;
     if item.media_type == "text" {
-        return download_text(item, output_dir, index, filename_format, &cancel, aggregate).await;
+        return download_text(item, output_dir, index, filename_format, cancel, aggregate).await;
     }
-    if !throttle.request(&cancel).await {
+    if !throttle.request(cancel).await {
         return Err(DownloadError::Cancelled);
     }
     let response = tokio::select! {
@@ -1184,7 +1234,7 @@ async fn download_attempt(
                 return Err(DownloadError::Transient(error.to_string(), None));
             }
         };
-        if !throttle.consume(chunk.len(), &cancel).await {
+        if !throttle.consume(chunk.len(), cancel).await {
             drop(file);
             let _ = tokio::fs::remove_file(&part_path).await;
             return Err(DownloadError::Cancelled);
@@ -1363,11 +1413,9 @@ mod retry_tests {
             &client,
             &item("retry"),
             &fixture.0,
-            0,
             "{handle}",
             reporter,
             Arc::new(AtomicBool::new(false)),
-            None,
             2,
         )
         .await
@@ -1389,11 +1437,9 @@ mod retry_tests {
                 &client,
                 &item("not-found"),
                 &fixture.0,
-                0,
                 "{handle}",
                 crate::download::progress::Progress::recording().0,
                 Arc::new(AtomicBool::new(false)),
-                None,
                 5
             )
             .await
@@ -1405,11 +1451,9 @@ mod retry_tests {
                 &client,
                 &item("no-retry"),
                 &fixture.0,
-                0,
                 "{handle}",
                 crate::download::progress::Progress::recording().0,
                 Arc::new(AtomicBool::new(false)),
-                None,
                 0
             )
             .await
@@ -1425,11 +1469,9 @@ mod retry_tests {
                 &client,
                 &candidate,
                 &folder,
-                0,
                 "{handle}",
                 crate::download::progress::Progress::recording().0,
                 flag,
-                None,
                 5,
             )
             .await
@@ -1514,7 +1556,7 @@ mod quality_tests {
             ],
             ..Default::default()
         };
-        let row = to_ui_rows(&[item.clone()]).pop().unwrap();
+        let row = to_ui_rows(std::slice::from_ref(&item)).pop().unwrap();
         assert_eq!(row.preview_url, item.image_variants[1].url);
         assert_eq!(row.thumbnail_url, item.image_variants[0].url);
         let mut legacy = item;
@@ -1716,14 +1758,6 @@ mod quality_tests {
             let summary = download_all(
                 candidates.clone(),
                 kind,
-                fixture.0.join(kind),
-                "{handle}_{index}".into(),
-                "{handle}".into(),
-                None,
-                "highest".into(),
-                "orig".into(),
-                3,
-                2,
                 if kind == "selected" {
                     [0, 2, 34, 36, 39]
                         .into_iter()
@@ -1732,12 +1766,22 @@ mod quality_tests {
                 } else {
                     Vec::new()
                 },
-                false,
-                crate::download::gifs::Options::default(),
+                crate::download::engine::SaveOptions {
+                    output_dir: fixture.0.join(kind),
+                    filename_format: "{handle}_{index}".into(),
+                    folder_name_format: "{handle}".into(),
+                    folder_name_override: None,
+                    video_quality: "highest".into(),
+                    image_size: "orig".into(),
+                    concurrent_downloads: 3,
+                    retry_attempts: 2,
+                    convert_gif: false,
+                    gif_options: crate::download::gifs::Options::default(),
+                    policy: crate::download::policy::Options::default(),
+                },
                 backend.clone(),
                 crate::download::progress::Progress::recording().0,
                 Arc::new(AtomicBool::new(false)),
-                crate::download::policy::Options::default(),
             )
             .await;
             let mut expected = expected_indices
@@ -1819,21 +1863,23 @@ mod quality_tests {
         let result = download_all(
             items,
             "all",
-            directory.clone(),
-            "{handle}".into(),
-            "{handle}".into(),
-            None,
-            "highest".into(),
-            "original".into(),
-            8,
-            2,
             Vec::new(),
-            false,
-            crate::download::gifs::Options::default(),
+            crate::download::engine::SaveOptions {
+                output_dir: directory.clone(),
+                filename_format: "{handle}".into(),
+                folder_name_format: "{handle}".into(),
+                folder_name_override: None,
+                video_quality: "highest".into(),
+                image_size: "original".into(),
+                concurrent_downloads: 8,
+                retry_attempts: 2,
+                convert_gif: false,
+                gif_options: crate::download::gifs::Options::default(),
+                policy: crate::download::policy::Options::default(),
+            },
             backend.clone(),
             reporter,
             Arc::new(AtomicBool::new(false)),
-            crate::download::policy::Options::default(),
         )
         .await;
         task.await.unwrap();
@@ -1918,27 +1964,29 @@ mod policy_tests {
         let summary = download_all(
             candidates,
             "all",
-            fixture.0.clone(),
-            "{type}_{index}".into(),
-            "{handle}".into(),
-            None,
-            "highest".into(),
-            "original".into(),
-            3,
-            0,
             Vec::new(),
-            false,
-            crate::download::gifs::Options::default(),
+            crate::download::engine::SaveOptions {
+                output_dir: fixture.0.clone(),
+                filename_format: "{type}_{index}".into(),
+                folder_name_format: "{handle}".into(),
+                folder_name_override: None,
+                video_quality: "highest".into(),
+                image_size: "original".into(),
+                concurrent_downloads: 3,
+                retry_attempts: 0,
+                convert_gif: false,
+                gif_options: crate::download::gifs::Options::default(),
+                policy: crate::download::policy::Options {
+                    separate_types: true,
+                    embed_metadata: false,
+                    speed_kib: 32,
+                    delay_ms: 90,
+                    jitter_ms: 50,
+                },
+            },
             backend.clone(),
             crate::download::progress::Progress::recording().0,
             Arc::new(AtomicBool::new(false)),
-            crate::download::policy::Options {
-                separate_types: true,
-                embed_metadata: false,
-                speed_kib: 32,
-                delay_ms: 90,
-                jitter_ms: 50,
-            },
         )
         .await;
         assert!(
@@ -2018,19 +2066,21 @@ mod metadata_download_tests {
         let cancel = Arc::new(AtomicBool::new(false));
         let (single, warning) = download_selected_file(
             item.clone(),
-            0,
-            fixture.0.clone(),
-            "single".into(),
-            "{handle}".into(),
-            None,
-            "highest".into(),
-            "original".into(),
-            false,
-            crate::download::gifs::Options::default(),
-            0,
+            crate::download::engine::SaveOptions {
+                output_dir: fixture.0.clone(),
+                filename_format: "single".into(),
+                folder_name_format: "{handle}".into(),
+                folder_name_override: None,
+                video_quality: "highest".into(),
+                image_size: "original".into(),
+                retry_attempts: 0,
+                convert_gif: false,
+                gif_options: crate::download::gifs::Options::default(),
+                policy,
+                ..Default::default()
+            },
             crate::download::progress::Progress::recording().0,
             cancel.clone(),
-            policy,
         )
         .await
         .unwrap();
@@ -2052,21 +2102,23 @@ mod metadata_download_tests {
         let summary = download_all(
             vec![item, bad],
             "all",
-            fixture.0.clone(),
-            "batch_{index}".into(),
-            "{handle}".into(),
-            None,
-            "highest".into(),
-            "original".into(),
-            2,
-            0,
             Vec::new(),
-            false,
-            crate::download::gifs::Options::default(),
+            crate::download::engine::SaveOptions {
+                output_dir: fixture.0.clone(),
+                filename_format: "batch_{index}".into(),
+                folder_name_format: "{handle}".into(),
+                folder_name_override: None,
+                video_quality: "highest".into(),
+                image_size: "original".into(),
+                concurrent_downloads: 2,
+                retry_attempts: 0,
+                convert_gif: false,
+                gif_options: crate::download::gifs::Options::default(),
+                policy,
+            },
             state.clone(),
             crate::download::progress::Progress::recording().0,
             cancel,
-            policy,
         )
         .await;
         assert!(
@@ -2105,17 +2157,14 @@ mod text_tests {
         let cancel = Arc::new(AtomicBool::new(false));
         let client = reqwest::Client::new();
         let call = || {
-            download_one_with_policy(
+            download_one(
                 &client,
                 &items[0],
                 &fixture.0,
-                0,
                 "same",
                 crate::download::progress::Progress::recording().0,
                 cancel.clone(),
-                None,
                 0,
-                crate::download::policy::Throttle::new(Default::default()),
             )
         };
         let (first, second) = tokio::join!(call(), call());
@@ -2191,21 +2240,23 @@ mod overall_progress_tests {
         let task = tokio::spawn(download_all(
             candidates,
             "all",
-            fixture.0.clone(),
-            "{index}".into(),
-            "{handle}".into(),
-            None,
-            "highest".into(),
-            "orig".into(),
-            1,
-            0,
             Vec::new(),
-            false,
-            crate::download::gifs::Options::default(),
+            crate::download::engine::SaveOptions {
+                output_dir: fixture.0.clone(),
+                filename_format: "{index}".into(),
+                folder_name_format: "{handle}".into(),
+                folder_name_override: None,
+                video_quality: "highest".into(),
+                image_size: "orig".into(),
+                concurrent_downloads: 1,
+                retry_attempts: 0,
+                convert_gif: false,
+                gif_options: crate::download::gifs::Options::default(),
+                policy: crate::download::policy::Options::default(),
+            },
             backend,
             crate::ui::progress::to_window(app.as_weak()),
             Arc::new(AtomicBool::new(false)),
-            crate::download::policy::Options::default(),
         ));
         tokio::time::timeout(Duration::from_secs(5), pause)
             .await

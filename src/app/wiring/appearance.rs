@@ -8,12 +8,12 @@ use crate::platform::logging as session_log;
 use crate::platform::renderer as renderer_preferences;
 use std::sync::atomic::Ordering;
 
-use super::Shared;
+use super::Handles;
 use crate::app::settings::settings_from_app;
 
 /// Theme, language, renderer and other settings that are saved when changed.
-pub(in crate::app) fn appearance(app: &AppWindow, shared: &Shared) {
-    let Shared { ui, cancel, .. } = shared;
+pub(in crate::app) fn appearance(app: &AppWindow, shared: &Handles) {
+    let Handles { ui, cancel, .. } = shared;
     {
         let ui = ui.clone();
         app.on_save_theme_mode(move |mode| {

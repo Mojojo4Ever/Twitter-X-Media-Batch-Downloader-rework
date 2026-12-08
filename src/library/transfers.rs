@@ -300,21 +300,24 @@ pub(super) fn register(app: &AppWindow, context: Context) {
                             key.clone(),
                         )
                     };
+                let save = crate::download::engine::SaveOptions {
+                    output_dir: root,
+                    filename_format: settings.filename_format.clone(),
+                    folder_name_format: settings.folder_name_format.clone(),
+                    folder_name_override: Some(name),
+                    video_quality: settings.video_quality.clone(),
+                    image_size: settings.image_size.clone(),
+                    retry_attempts: settings.retry_attempts,
+                    convert_gif: settings.convert_gif,
+                    gif_options,
+                    policy,
+                    ..Default::default()
+                };
                 let result = downloader::download_selected_file(
                     item.clone(),
-                    item.media_index,
-                    root,
-                    settings.filename_format.clone(),
-                    settings.folder_name_format.clone(),
-                    Some(name),
-                    settings.video_quality.clone(),
-                    settings.image_size.clone(),
-                    settings.convert_gif,
-                    gif_options,
-                    settings.retry_attempts,
+                    save,
                     crate::ui::progress::to_window(owner.ui.clone()),
                     owner.cancel.clone(),
-                    policy,
                 )
                 .await;
                 let cancelled = result.is_err() && owner.cancel.load(Ordering::Relaxed);
@@ -545,13 +548,15 @@ fn next_refetch(
     ));
     let owner = context.clone();
     runner(
-        context.ui.clone(),
+        crate::app::Handles {
+            ui: context.ui.clone(),
+            backend: Arc::new(Mutex::new(downloader::BackendState::default())),
+            history: context.history.clone(),
+            history_filter: context.filter.clone(),
+            cancel: context.cancel.clone(),
+        },
         options,
         profile,
-        Arc::new(Mutex::new(downloader::BackendState::default())),
-        context.history.clone(),
-        context.filter.clone(),
-        context.cancel.clone(),
         Some(Box::new(move |result| {
             if let Some(app) = owner.ui.upgrade() {
                 app.set_is_busy(true);

@@ -29,16 +29,16 @@ use theme::{appearance, swatches, typography};
 pub fn run(app: AppWindow) -> Result<(), ui_runtime::PlatformError> {
     let preferred = app.global::<RendererSettings>().get_preferred();
     let result = run_with_renderer(app.clone(), preferred == "gpu");
-    if let Err(error) = &result {
-        if preferred == "gpu" {
-            crate::platform::logging::warn(format!(
-                "wgpu could not start; retrying with OpenGL: {error}"
-            ));
-            app.global::<RendererSettings>().set_active("cpu".into());
-            app.global::<RendererSettings>()
-                .set_error(format!("wgpu could not start. Using OpenGL: {error}"));
-            return run_with_renderer(app, false);
-        }
+    if let Err(error) = &result
+        && preferred == "gpu"
+    {
+        crate::platform::logging::warn(format!(
+            "wgpu could not start; retrying with OpenGL: {error}"
+        ));
+        app.global::<RendererSettings>().set_active("cpu".into());
+        app.global::<RendererSettings>()
+            .set_error(format!("wgpu could not start. Using OpenGL: {error}"));
+        return run_with_renderer(app, false);
     }
     result
 }

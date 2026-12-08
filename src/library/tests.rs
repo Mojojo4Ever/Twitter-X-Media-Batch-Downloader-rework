@@ -16,15 +16,12 @@ struct Job {
 thread_local! { static JOB: RefCell<Option<Job>> = const { RefCell::new(None) }; }
 
 fn runner(
-    _ui: runtime::Weak<AppWindow>,
+    handles: crate::app::Handles,
     options: downloader::ExtractionOptions,
     profile: downloader::ExtractionProfile,
-    backend: Arc<Mutex<BackendState>>,
-    _history: Arc<Mutex<Vec<HistoryEntry>>>,
-    _filter: Arc<Mutex<(String, bool)>>,
-    _cancel: Arc<AtomicBool>,
     complete: Option<crate::fetch::batch::CompletionFn>,
 ) {
+    let backend = handles.backend;
     assert!(options.url.starts_with("https://x.com/"));
     assert!(options.media_timeline);
     assert_eq!(options.media_timeline, profile.media_timeline);

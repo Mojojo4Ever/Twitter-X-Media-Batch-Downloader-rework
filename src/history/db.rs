@@ -12,7 +12,8 @@ use crate::download::engine::{self as downloader, ExtractionProfile, HistoryEntr
 use crate::media::candidates::MediaCandidate;
 
 enum Command {
-    Save(HistoryEntry),
+    // Boxed: a history entry is far larger than the other commands.
+    Save(Box<HistoryEntry>),
     Restore(std::path::PathBuf, mpsc::SyncSender<Result<(), String>>),
     SaveBatch(Vec<HistoryEntry>, mpsc::SyncSender<Result<(), String>>),
     SaveMedia(String, Vec<MediaCandidate>),
@@ -389,7 +390,7 @@ fn mark_history_database_version() {
 }
 
 pub fn save_history(entry: HistoryEntry) {
-    let _ = writer().send(Command::Save(entry));
+    let _ = writer().send(Command::Save(Box::new(entry)));
 }
 
 /// Acknowledged transaction used before removing converted original files.

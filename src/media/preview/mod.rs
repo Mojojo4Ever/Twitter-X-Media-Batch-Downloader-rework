@@ -229,12 +229,14 @@ fn select(app: &AppWindow, controller: &Arc<Controller>, index: i32) {
             Err(error) => post(
                 &ui,
                 &controller.generation,
-                generation,
-                index,
-                PlaybackState::default(),
-                None,
-                Some(error),
                 &Arc::new(Mailbox::default()),
+                Packet {
+                    generation,
+                    index,
+                    state: PlaybackState::default(),
+                    frame: None,
+                    error: Some(error),
+                },
             ),
         }
     });
@@ -305,16 +307,21 @@ fn clock(seconds: f64) -> String {
     }
 }
 
+/// Hands `packet` to the window. Packets that arrive before the window has
+/// taken the last one replace it, keeping its frame if they have none.
 fn post(
     ui: &crate::ui::runtime::Weak<AppWindow>,
     active: &Arc<AtomicU64>,
-    generation: u64,
-    index: i32,
-    state: PlaybackState,
-    frame: Option<Frame>,
-    error: Option<String>,
     mailbox: &Arc<Mailbox>,
+    packet: Packet,
 ) {
+    let Packet {
+        generation,
+        index,
+        state,
+        frame,
+        error,
+    } = packet;
     {
         let mut slot = mailbox
             .packet
@@ -444,12 +451,14 @@ fn worker(
                     Err(error) => post(
                         &ui,
                         &generation,
-                        current,
-                        index,
-                        PlaybackState::default(),
-                        None,
-                        Some(error),
                         &pending,
+                        Packet {
+                            generation: current,
+                            index,
+                            state: PlaybackState::default(),
+                            frame: None,
+                            error: Some(error),
+                        },
                     ),
                 }
             }
@@ -467,12 +476,14 @@ fn worker(
                         post(
                             &ui,
                             &generation,
-                            current,
-                            index,
-                            PlaybackState::default(),
-                            None,
-                            Some(error),
                             &pending,
+                            Packet {
+                                generation: current,
+                                index,
+                                state: PlaybackState::default(),
+                                frame: None,
+                                error: Some(error),
+                            },
                         );
                     }
                 }
@@ -492,23 +503,27 @@ fn worker(
                 Ok((state, frame)) => post(
                     &ui,
                     &generation,
-                    current,
-                    index,
-                    state,
-                    frame,
-                    None,
                     &pending,
+                    Packet {
+                        generation: current,
+                        index,
+                        state,
+                        frame,
+                        error: None,
+                    },
                 ),
                 Err(error) => {
                     post(
                         &ui,
                         &generation,
-                        current,
-                        index,
-                        PlaybackState::default(),
-                        None,
-                        Some(error),
                         &pending,
+                        Packet {
+                            generation: current,
+                            index,
+                            state: PlaybackState::default(),
+                            frame: None,
+                            error: Some(error),
+                        },
                     );
                     player = None;
                 }
@@ -630,24 +645,28 @@ mod tests {
             post(
                 &app.as_weak(),
                 &active,
-                1,
-                42,
-                PlaybackState::default(),
-                Some(latest.clone()),
-                None,
                 &pending,
+                Packet {
+                    generation: 1,
+                    index: 42,
+                    state: PlaybackState::default(),
+                    frame: Some(latest.clone()),
+                    error: None,
+                },
             );
         }
         // A status-only update must preserve the most recent pending frame.
         post(
             &app.as_weak(),
             &active,
-            1,
-            42,
-            PlaybackState::default(),
-            None,
-            None,
             &pending,
+            Packet {
+                generation: 1,
+                index: 42,
+                state: PlaybackState::default(),
+                frame: None,
+                error: None,
+            },
         );
         runtime::pump(&ctx);
         assert!(Arc::ptr_eq(&playback.get_frame().unwrap(), &latest));
@@ -662,12 +681,14 @@ mod tests {
         post(
             &app.as_weak(),
             &active,
-            1,
-            42,
-            PlaybackState::default(),
-            Some(latest.clone()),
-            None,
             &pending,
+            Packet {
+                generation: 1,
+                index: 42,
+                state: PlaybackState::default(),
+                frame: Some(latest.clone()),
+                error: None,
+            },
         );
         active.store(2, Ordering::Release);
         runtime::pump(&ctx);
@@ -677,12 +698,14 @@ mod tests {
         post(
             &app.as_weak(),
             &active,
-            2,
-            84,
-            PlaybackState::default(),
-            Some(next.clone()),
-            None,
             &pending,
+            Packet {
+                generation: 2,
+                index: 84,
+                state: PlaybackState::default(),
+                frame: Some(next.clone()),
+                error: None,
+            },
         );
         runtime::pump(&ctx);
         assert!(Arc::ptr_eq(&playback.get_frame().unwrap(), &next));
@@ -707,12 +730,14 @@ fn worker(
             } => post(
                 &ui,
                 &generation,
-                current,
-                index,
-                PlaybackState::default(),
-                None,
-                Some("Inline video playback requires Windows.".into()),
                 &Arc::new(Mailbox::default()),
+                Packet {
+                    generation: current,
+                    index,
+                    state: PlaybackState::default(),
+                    frame: None,
+                    error: Some("Inline video playback requires Windows.".into()),
+                },
             ),
             _ => {}
         }

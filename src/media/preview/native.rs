@@ -383,7 +383,7 @@ impl FrameSurface {
                 // directly into the upload buffer while respecting GPU row pitch.
                 bytemuck::cast_slice_mut(target).copy_from_slice(row);
             } else {
-                for (target, bgra) in target.iter_mut().zip(row.chunks_exact(4)) {
+                for (target, bgra) in target.iter_mut().zip(row.as_chunks::<4>().0) {
                     *target = egui::Color32::from_rgb(bgra[2], bgra[1], bgra[0]);
                 }
             }

@@ -22,7 +22,13 @@ fn window_icon_preserves_the_macos_bundle_and_other_desktops_keep_the_logo() {
     } else {
         assert!(icon.width > 0 && icon.height > 0);
         assert_eq!(icon.rgba.len(), (icon.width * icon.height * 4) as usize);
-        assert!(icon.rgba.chunks_exact(4).any(|pixel| pixel[3] > 0));
+        assert!(
+            icon.rgba
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .any(|pixel| pixel[3] > 0)
+        );
     }
 }
 
@@ -63,7 +69,7 @@ fn fixture() -> AppWindow {
     app.set_saved_auth_token("test-only-token".into());
     crate::media::results::register(&app);
     let mut pixels = ui_runtime::SharedPixelBuffer::new(64, 48);
-    for pixel in pixels.make_mut_bytes().chunks_exact_mut(4) {
+    for pixel in pixels.make_mut_bytes().as_chunks_mut::<4>().0 {
         pixel.copy_from_slice(&[140, 100, 40, 255]);
     }
     app.set_media_items(ui_runtime::ModelRc::new(ui_runtime::VecModel::from(vec![
@@ -213,7 +219,7 @@ fn home_text_media_wraps_and_stays_inside_its_tile() {
     let mut item = app.get_media_items().row_data(0).unwrap();
     item.media_type = "text".into();
     item.preview_image = Image::default();
-    item.tweet_text = "Long text layout fixture. ".repeat(30).into();
+    item.tweet_text = "Long text layout fixture. ".repeat(30);
     let text = item.tweet_text.to_string();
     app.set_media_items(ui_runtime::ModelRc::new(ui_runtime::VecModel::from(vec![
         item,
@@ -1662,18 +1668,19 @@ fn render_ui_review_images() {
             })
             .collect::<Vec<_>>();
         app.set_media_items(ui_runtime::ModelRc::new(ui_runtime::VecModel::from(rows)));
-        let mut profile = crate::AccountProfile::default();
-        profile.available = true;
-        profile.display_name = "UI test fixture".into();
-        profile.username = "fixture".into();
-        profile.bio =
-            "Profile layout fixture for comparison with the previous desktop interface.".into();
-        profile.has_banner = true;
-        profile.posts = "11".into();
-        profile.following = "2".into();
-        profile.followers = "92".into();
-        profile.media = "15".into();
-        app.set_account_profile(profile);
+        app.set_account_profile(crate::AccountProfile {
+            available: true,
+            display_name: "UI test fixture".into(),
+            username: "fixture".into(),
+            bio: "Profile layout fixture for comparison with the previous desktop interface."
+                .into(),
+            has_banner: true,
+            posts: "11".into(),
+            following: "2".into(),
+            followers: "92".into(),
+            media: "15".into(),
+            ..Default::default()
+        });
         h.run_steps(4);
         h.render()
             .unwrap()

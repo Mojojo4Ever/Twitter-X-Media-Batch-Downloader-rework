@@ -78,7 +78,7 @@ pub async fn run() -> Result<(), crate::ui::runtime::PlatformError> {
     let _log_monitor = log_viewer::register(&app, directory.join("logs"));
     app.set_account_profile(crate::accounts::profile::empty_account_profile());
     app.global::<I18n>().set_language("initializing".into());
-    let shared = wiring::Shared {
+    let shared = wiring::Handles {
         ui: app.as_weak(),
         backend: Arc::new(Mutex::new(downloader::BackendState::default())),
         history: Arc::new(Mutex::new(Vec::new())),
@@ -94,7 +94,7 @@ pub async fn run() -> Result<(), crate::ui::runtime::PlatformError> {
     wiring::extraction(&app, &shared);
     wiring::appearance(&app, &shared);
 
-    let wiring::Shared {
+    let wiring::Handles {
         backend,
         history,
         history_filter,

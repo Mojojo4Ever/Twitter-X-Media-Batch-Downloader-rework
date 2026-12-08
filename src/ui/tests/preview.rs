@@ -4,7 +4,13 @@ fn sidepanel_fixture() -> AppWindow {
     let app = fixture();
     let mut item = app.get_media_items().row_data(0).unwrap();
     let mut pixels = ui_runtime::SharedPixelBuffer::new(230, 408);
-    for (index, pixel) in pixels.make_mut_bytes().chunks_exact_mut(4).enumerate() {
+    for (index, pixel) in pixels
+        .make_mut_bytes()
+        .as_chunks_mut::<4>()
+        .0
+        .iter_mut()
+        .enumerate()
+    {
         let grid = index % 230 % 23 < 2 || index / 230 % 34 < 2;
         pixel.copy_from_slice(if grid {
             &[215, 225, 215, 255]
@@ -454,7 +460,13 @@ fn render_video_texture_updates() {
 fn render_preview_viewer_review() {
     let app = fixture();
     let mut pixels = ui_runtime::SharedPixelBuffer::new(1600, 900);
-    for (index, pixel) in pixels.make_mut_bytes().chunks_exact_mut(4).enumerate() {
+    for (index, pixel) in pixels
+        .make_mut_bytes()
+        .as_chunks_mut::<4>()
+        .0
+        .iter_mut()
+        .enumerate()
+    {
         let (x, y) = (index % 1600, index / 1600);
         let line = x % 100 < 3 || y % 100 < 3;
         let color = if line {
