@@ -1,8 +1,9 @@
 use super::{
     Reposts, Request,
     error::{ErrorKind, ExtractError, Result},
+    operations::Operation,
     parse,
-    session::{self, Session},
+    session::Session,
 };
 use serde_json::{Value, json};
 use url::Url;
@@ -124,9 +125,9 @@ pub async fn run(session: &mut Session, request: &Request) -> Result<Value> {
             (
                 parse::account(&body["data"]["user"]["result"], false)?,
                 if target == Target::Likes {
-                    session::LIKES
+                    Operation::Likes
                 } else {
-                    session::BOOKMARKS
+                    Operation::Bookmarks
                 },
             )
         }
@@ -148,10 +149,10 @@ pub async fn run(session: &mut Session, request: &Request) -> Result<Value> {
             (
                 account,
                 match timeline.as_str() {
-                    "media" => session::MEDIA,
-                    "with_replies" => session::REPLIES,
-                    "likes" => session::LIKES,
-                    _ => session::TWEETS,
+                    "media" => Operation::UserMedia,
+                    "with_replies" => Operation::UserTweetsAndReplies,
+                    "likes" => Operation::Likes,
+                    _ => Operation::UserTweets,
                 },
             )
         }

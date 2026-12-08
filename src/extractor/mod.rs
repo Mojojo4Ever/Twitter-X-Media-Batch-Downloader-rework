@@ -7,6 +7,7 @@
 
 mod error;
 mod extract;
+mod operations;
 mod parse;
 pub(crate) mod pool;
 mod session;
