@@ -14,6 +14,7 @@ use std::collections::{HashMap, HashSet};
 mod components;
 mod dialogs;
 pub(crate) mod models;
+pub(crate) mod progress;
 pub(crate) mod runtime;
 mod screens;
 #[cfg(test)]

@@ -6,4 +6,5 @@ pub(crate) mod integrity;
 pub(crate) mod metadata;
 pub(crate) mod naming;
 pub(crate) mod policy;
+pub(crate) mod progress;
 pub(crate) mod saved_files;

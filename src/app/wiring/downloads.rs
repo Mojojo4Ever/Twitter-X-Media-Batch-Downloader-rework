@@ -70,7 +70,7 @@ pub(in crate::app) fn downloads(app: &AppWindow, shared: &Shared) {
                     output,
                     folder_format,
                     retry_attempts,
-                    ui.clone(),
+                    crate::ui::progress::to_window(ui.clone()),
                     cancel,
                     download_policy,
                 )
@@ -206,7 +206,7 @@ pub(in crate::app) fn downloads(app: &AppWindow, shared: &Shared) {
                     convert_gif,
                     gif_options,
                     backend.clone(),
-                    ui.clone(),
+                    crate::ui::progress::to_window(ui.clone()),
                     cancel.clone(),
                     download_policy,
                 )
@@ -348,7 +348,7 @@ pub(in crate::app) fn downloads(app: &AppWindow, shared: &Shared) {
                     convert_gif,
                     gif_options,
                     retry_attempts,
-                    ui.clone(),
+                    crate::ui::progress::to_window(ui.clone()),
                     cancel.clone(),
                     download_policy,
                 )
