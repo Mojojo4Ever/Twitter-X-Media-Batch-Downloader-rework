@@ -1,3 +1,4 @@
+use crate::extractor::Reposts;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -10,7 +11,7 @@ struct Cursor {
 pub struct Request {
     pub source: String,
     pub cursor: String,
-    pub retweets: String,
+    pub retweets: Reposts,
     pub combined: bool,
     pub reposts: bool,
 }
@@ -40,10 +41,12 @@ pub fn request(
     cursor: &str,
 ) -> Result<Request, String> {
     if !hybrid {
+        let retweets = Reposts::parse(retweets)
+            .ok_or_else(|| format!("Unknown repost setting \"{retweets}\"."))?;
         return Ok(Request {
-            source: crate::fetch::request::xtractor_source(source, media),
+            source: crate::fetch::request::extractor_source(source, media),
             cursor: cursor.into(),
-            retweets: retweets.into(),
+            retweets,
             combined: false,
             reposts: false,
         });
@@ -72,7 +75,11 @@ pub fn request(
             format!("{base}/media")
         },
         cursor: state.cursor,
-        retweets: if reposts { "include" } else { "skip" }.into(),
+        retweets: if reposts {
+            Reposts::Include
+        } else {
+            Reposts::Skip
+        },
         combined: true,
         reposts,
     })
@@ -118,7 +125,7 @@ mod tests {
     fn hybrid_retains_media_then_only_reposts_with_resumable_empty_pages() {
         let media = request("demo", true, true, "include", "").unwrap();
         assert_eq!(media.source, "https://x.com/demo/media");
-        assert_eq!(media.retweets, "skip");
+        assert_eq!(media.retweets, Reposts::Skip);
         let end = finish(
             json!({"tweets":[{"tweet_id":"1"}],"has_more":false}),
             &media,

@@ -1295,7 +1295,7 @@ pub async fn extract(
         .as_deref()
         .map(serde_json::from_str::<Value>)
         .transpose()
-        .map_err(|error| format!("Could not read the previous xtractor response: {error}"))?
+        .map_err(|error| format!("Could not read the previous fetch response: {error}"))?
         .unwrap_or(Value::Null);
     let mut cursor = options.cursor.clone();
     let mut seen_cursors = HashSet::new();
@@ -1358,7 +1358,7 @@ pub async fn extract(
         let page_number = pages + 1;
         set_status(
             ui.clone(),
-            format!("Running xtractor · page {page_number}…"),
+            format!("Fetching page {page_number}…"),
             if pages == 0 {
                 0.0
             } else {
@@ -1373,7 +1373,7 @@ pub async fn extract(
                     ..options.clone()
                 };
                 let (cursor, cancel) = (&cursor, cancel.clone());
-                async move { run_xtractor_page(&options, count, cursor, cancel).await }
+                async move { fetch_page(&options, count, cursor, cancel).await }
             })
             .await;
 
@@ -1387,7 +1387,7 @@ pub async fn extract(
                 });
                 break;
             }
-            Err(error) => return Err(error),
+            Err(error) => return Err(error.to_string()),
         };
 
         pages += 1;
@@ -1405,7 +1405,7 @@ pub async fn extract(
         let page_tweets = page
             .get("tweets")
             .and_then(Value::as_array)
-            .ok_or_else(|| "xtractor JSON is missing the tweets array.".to_owned())?;
+            .ok_or_else(|| "X returned a page without a tweets list.".to_owned())?;
         publish_account_preview(
             ui.clone(),
             extraction_generation,
@@ -1458,8 +1458,7 @@ pub async fn extract(
             break;
         }
         if !seen_cursors.insert(next.clone()) {
-            warning =
-                Some("Pagination stopped because xtractor returned a repeated cursor.".into());
+            warning = Some("Pagination stopped because X returned a repeated cursor.".into());
             response_has_more = false;
             break;
         }
@@ -1547,7 +1546,7 @@ pub async fn extract(
         .unwrap_or_default()
         .to_owned();
     let json = serde_json::to_string_pretty(&response)
-        .map_err(|error| format!("Could not encode combined xtractor output: {error}"))?;
+        .map_err(|error| format!("Could not encode the combined fetch output: {error}"))?;
 
     Ok(ExtractionOutcome {
         candidates,
@@ -1562,12 +1561,13 @@ pub async fn extract(
     })
 }
 
-pub(crate) async fn run_xtractor_page(
+/// Fetches one timeline page for `options` through the shared extractor.
+pub(crate) async fn fetch_page(
     options: &ExtractionOptions,
     count: usize,
     cursor: &str,
     cancel: Arc<AtomicBool>,
-) -> Result<Value, String> {
+) -> Result<Value, crate::fetch::error::FetchError> {
     let route = crate::fetch::strategy::request(
         &options.url,
         options.media_timeline,
@@ -1575,7 +1575,7 @@ pub(crate) async fn run_xtractor_page(
         &options.retweets,
         cursor,
     )?;
-    crate::updates::worker::request(options, &route, count, cancel)
+    crate::extractor::pool::request(options, &route, count, cancel)
         .await
         .map(|page| crate::fetch::strategy::finish(page, &route))
 }

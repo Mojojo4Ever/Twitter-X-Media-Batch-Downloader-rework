@@ -8,31 +8,47 @@
 mod error;
 mod extract;
 mod parse;
+pub(crate) mod pool;
 mod session;
 mod signer;
 
-pub use error::{ExtractError, Result};
+pub use error::{ErrorKind, ExtractError, Result};
 
-use serde::Deserialize;
 use serde_json::Value;
 use session::Session;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-/// One extraction request. Field names match the former worker protocol so the
-/// surrounding app code and its JSON error handling are unchanged.
-#[derive(Clone, Debug, Deserialize)]
-#[serde(default)]
+/// How reposts are treated. `Original` is an older saved setting that the
+/// extractor treats like `Include`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Reposts {
+    #[default]
+    Skip,
+    Include,
+    Original,
+}
+impl Reposts {
+    /// Reads the mode as saved in settings, history and the batch queue.
+    pub fn parse(value: &str) -> Option<Self> {
+        match value {
+            "skip" => Some(Self::Skip),
+            "include" => Some(Self::Include),
+            "original" => Some(Self::Original),
+            _ => None,
+        }
+    }
+}
+
+/// One extraction request. Pages keep every media type and text-only posts;
+/// the app applies its own media filters afterwards.
+#[derive(Clone, Debug)]
 pub struct Request {
     pub url: String,
     pub auth_token: String,
     pub cursor: String,
-    #[serde(rename = "type")]
-    pub media_type: String,
-    pub retweets: String,
+    pub retweets: Reposts,
     pub count: usize,
-    pub text_tweets: bool,
-    pub no_videos: bool,
 }
 impl Default for Request {
     fn default() -> Self {
@@ -40,11 +56,8 @@ impl Default for Request {
             url: String::new(),
             auth_token: String::new(),
             cursor: String::new(),
-            media_type: "all".into(),
-            retweets: "skip".into(),
+            retweets: Reposts::Skip,
             count: 100,
-            text_tweets: false,
-            no_videos: false,
         }
     }
 }
@@ -56,17 +69,12 @@ impl Request {
                 || !self.auth_token.bytes().all(|b| b.is_ascii_alphanumeric()))
         {
             return Err(ExtractError::new(
-                "auth_invalid",
+                ErrorKind::AuthInvalid,
                 "auth_token must contain exactly 40 ASCII letters or digits",
             ));
         }
         if self.url.len() > 8192 || self.cursor.len() > 16384 || !(1..=100).contains(&self.count) {
-            return Err(ExtractError::invalid("Invalid worker request limits"));
-        }
-        if !["all", "photo", "video", "animated_gif"].contains(&self.media_type.as_str())
-            || !["skip", "include", "original"].contains(&self.retweets.as_str())
-        {
-            return Err(ExtractError::invalid("Invalid media type or retweets mode"));
+            return Err(ExtractError::invalid("Invalid extraction request limits"));
         }
         let target = extract::classify(&self.url)?;
         if self.auth_token.is_empty()
@@ -74,7 +82,7 @@ impl Request {
                 || matches!(target, extract::Target::User { ref timeline, .. } if timeline == "likes"))
         {
             return Err(ExtractError::new(
-                "auth_invalid",
+                ErrorKind::AuthInvalid,
                 "Private lists require an auth_token from their owner",
             ));
         }
@@ -112,7 +120,10 @@ impl Runtime {
         {
             Ok(Ok(data)) => Ok(data),
             Ok(Err(error)) => Err(error),
-            Err(_) => Err(ExtractError::new("network", "Extraction timed out")),
+            Err(_) => Err(ExtractError::new(
+                ErrorKind::Network,
+                "Extraction timed out",
+            )),
         }
     }
 }
@@ -130,6 +141,6 @@ mod tests {
         };
         let error = request.validate().unwrap_err();
         assert!(!error.to_string().contains(token));
-        assert_eq!(error.kind, "auth_invalid");
+        assert_eq!(error.kind, ErrorKind::AuthInvalid);
     }
 }

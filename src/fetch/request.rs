@@ -156,7 +156,7 @@ pub fn uses_media_timeline(source: &str, retweets: &str, text_tweets: bool) -> b
         .is_some_and(|url| url.path().trim_matches('/').split('/').count() == 1)
 }
 
-pub fn xtractor_source(source: &str, media_timeline: bool) -> String {
+pub fn extractor_source(source: &str, media_timeline: bool) -> String {
     if media_timeline
         && let Ok(account) = account_source(source)
         && let Ok(url) = reqwest::Url::parse(&account)
@@ -349,10 +349,10 @@ mod tests {
         ] {
             assert!(uses_media_timeline(source, "skip", false));
             assert_eq!(
-                xtractor_source(source, true),
+                extractor_source(source, true),
                 "https://x.com/miiramua/media"
             );
-            assert_eq!(xtractor_source(source, false), source);
+            assert_eq!(extractor_source(source, false), source);
             assert!(!uses_media_timeline(source, "include", false));
             assert!(!uses_media_timeline(source, "original", false));
             assert!(!uses_media_timeline(source, "skip", true));
@@ -366,7 +366,7 @@ mod tests {
             "https://x.com/search?q=from%3AMiiramua",
         ] {
             assert!(!uses_media_timeline(source, "skip", false));
-            assert_eq!(xtractor_source(source, true), source);
+            assert_eq!(extractor_source(source, true), source);
         }
         let legacy: downloader::ExtractionProfile =
             serde_json::from_str(r#"{"url":"Miiramua"}"#).unwrap();
@@ -380,7 +380,7 @@ mod tests {
             serde_json::from_str(&serde_json::to_string(&current).unwrap()).unwrap();
         assert!(restored.media_timeline);
         assert_eq!(
-            xtractor_source(&restored.url, restored.media_timeline),
+            extractor_source(&restored.url, restored.media_timeline),
             "https://x.com/miiramua/media"
         );
     }

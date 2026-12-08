@@ -17,7 +17,7 @@ pub fn matches_kind(media_type: &str, kind: &str) -> bool {
     kind == "all" || kind.split('|').any(|kind| media_type == kind)
 }
 
-/// Post type bits stored per media item, as reported by xtractor.
+/// Post type bits stored per media item, as reported by the extractor.
 pub const REPOST: u8 = 1;
 pub const REPLY: u8 = 2;
 pub const QUOTE: u8 = 4;

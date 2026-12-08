@@ -1,4 +1,4 @@
-use super::error::{ExtractError, Result};
+use super::error::{ErrorKind, ExtractError, Result};
 use serde_json::{Value, json};
 use std::collections::HashSet;
 use url::Url;
@@ -62,7 +62,7 @@ pub fn account(user: &Value, search: bool) -> Result<Value> {
     let id = string(&user["rest_id"]);
     if id.is_empty() || user["__typename"] == "UserUnavailable" {
         return Err(ExtractError::new(
-            "user_not_found",
+            ErrorKind::UserNotFound,
             "Account is unavailable",
         ));
     }
@@ -298,7 +298,7 @@ pub fn timeline(body: &Value) -> Result<(Vec<Value>, String, bool)> {
     ]
     .into_iter()
     .find_map(|path| body.pointer(path).and_then(Value::as_array))
-    .ok_or_else(|| ExtractError::new("other", "Timeline is missing or inaccessible"))?;
+    .ok_or_else(|| ExtractError::other("Timeline is missing or inaccessible"))?;
     let mut output = Vec::new();
     let mut cursor = String::new();
     for instruction in instructions {
@@ -333,12 +333,7 @@ pub fn search_accounts(body: &Value) -> Result<(Vec<Value>, String)> {
     let instructions = body
         .pointer("/data/search_by_raw_query/search_timeline/timeline/instructions")
         .and_then(Value::as_array)
-        .ok_or_else(|| {
-            ExtractError::new(
-                "other",
-                "Account search timeline is missing or inaccessible",
-            )
-        })?;
+        .ok_or_else(|| ExtractError::other("Account search timeline is missing or inaccessible"))?;
     fn walk(
         node: &Value,
         output: &mut Vec<Value>,
