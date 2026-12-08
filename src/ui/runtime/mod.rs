@@ -1,4 +1,10 @@
-//! UI-thread state, live row models and a worker-to-egui event queue.
+//! UI-thread state, live row models and worker-to-egui event queues.
+//!
+//! Each thread that owns windows has its own event queue, drained by [`pump`]
+//! on that thread. Work running elsewhere reaches a window through
+//! [`Weak::event_loop`] or [`EventLoop::current`], so events always run on the
+//! thread that owns the window. Tests can therefore run in parallel, each with
+//! its own window.
 use std::{
     any::Any,
     cell::{Cell, RefCell},
@@ -32,23 +38,40 @@ impl std::error::Error for PlatformError {}
 pub type EventLoopError = PlatformError;
 
 type Event = Box<dyn FnOnce() + Send>;
-static EVENTS: Mutex<VecDeque<Event>> = Mutex::new(VecDeque::new());
+type Queue = Mutex<VecDeque<Event>>;
 static WAKER: OnceLock<fastframe_shell::Waker> = OnceLock::new();
 static NEXT_ID: AtomicU64 = AtomicU64::new(1);
 static QUIT: AtomicBool = AtomicBool::new(false);
+/// The event queue of the thread that owns each window, by window id.
+static WINDOW_QUEUES: Mutex<Option<HashMap<u64, std::sync::Weak<Queue>>>> = Mutex::new(None);
 thread_local! {
     static WINDOWS: RefCell<HashMap<u64, std::rc::Weak<RefCell<State>>>> = RefCell::default();
     static TIMERS: RefCell<Vec<Scheduled>> = RefCell::default();
+    static QUEUE: Arc<Queue> = Arc::default();
 }
-pub fn invoke_from_event_loop(event: impl FnOnce() + Send + 'static) -> Result<(), EventLoopError> {
-    EVENTS
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .push_back(Box::new(event));
-    if let Some(waker) = WAKER.get() {
-        waker.wake();
+
+/// Runs events on one UI thread. Cheap to clone and safe to send to workers.
+#[derive(Clone, Default)]
+pub struct EventLoop(Option<std::sync::Weak<Queue>>);
+impl EventLoop {
+    /// The event loop of the calling thread.
+    pub fn current() -> Self {
+        Self(Some(QUEUE.with(Arc::downgrade)))
     }
-    Ok(())
+    /// Queues `event` to run on this loop's thread at its next [`pump`].
+    /// Events for a thread that has ended are dropped.
+    pub fn invoke(&self, event: impl FnOnce() + Send + 'static) -> Result<(), EventLoopError> {
+        if let Some(queue) = self.0.as_ref().and_then(std::sync::Weak::upgrade) {
+            queue
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .push_back(Box::new(event));
+            if let Some(waker) = WAKER.get() {
+                waker.wake();
+            }
+        }
+        Ok(())
+    }
 }
 pub fn quit_event_loop() -> Result<(), EventLoopError> {
     QUIT.store(true, Ordering::Relaxed);
@@ -61,11 +84,13 @@ pub fn attach(ctx: &egui::Context) {
     WAKER.get_or_init(Default::default).attach(ctx);
 }
 pub fn pump(ctx: &egui::Context) {
-    let events: Vec<_> = EVENTS
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .drain(..)
-        .collect();
+    let events: Vec<_> = QUEUE.with(|queue| {
+        queue
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .drain(..)
+            .collect()
+    });
     for event in events {
         event();
     }
@@ -170,6 +195,11 @@ impl AppWindow {
             windows.retain(|_, window| window.strong_count() > 0);
             windows.insert(app.id, Rc::downgrade(&app.state));
         });
+        let mut queues = WINDOW_QUEUES.lock().unwrap_or_else(|e| e.into_inner());
+        let queues = queues.get_or_insert_with(HashMap::new);
+        // Forget windows whose thread has ended.
+        queues.retain(|_, queue| queue.strong_count() > 0);
+        queues.insert(app.id, QUEUE.with(Arc::downgrade));
         Ok(app)
     }
     pub fn as_weak(&self) -> Weak<Self> {
@@ -217,12 +247,23 @@ impl Weak<AppWindow> {
                 .map(|state| AppWindow { state, id: self.id })
         })
     }
+    /// The event loop of the thread that owns this window. Events sent to a
+    /// window that was never created are dropped.
+    pub fn event_loop(&self) -> EventLoop {
+        let queues = WINDOW_QUEUES.lock().unwrap_or_else(|e| e.into_inner());
+        EventLoop(
+            queues
+                .as_ref()
+                .and_then(|queues| queues.get(&self.id))
+                .cloned(),
+        )
+    }
     pub fn upgrade_in_event_loop(
         &self,
         event: impl FnOnce(AppWindow) + Send + 'static,
     ) -> Result<(), EventLoopError> {
         let weak = self.clone();
-        invoke_from_event_loop(move || {
+        self.event_loop().invoke(move || {
             if let Some(app) = weak.upgrade() {
                 event(app);
             }
@@ -665,5 +706,46 @@ mod tests {
         app.set_source_url("https://x.com/test-fixture".into());
         app.set_source_url("https://x.com/test-fixture".into());
         assert_eq!(calls.get(), 1);
+    }
+
+    #[test]
+    fn events_run_only_on_the_thread_that_owns_the_window() {
+        let ctx = egui::Context::default();
+        let app = AppWindow::new().unwrap();
+        let initial = app.get_status();
+        let weak = app.as_weak();
+        // Another thread with its own window pumps after the event is queued:
+        // it must not take this window's event.
+        std::thread::spawn(move || {
+            weak.upgrade_in_event_loop(|app| app.set_status("from a worker".into()))
+                .unwrap();
+            let other = AppWindow::new().unwrap();
+            let initial = other.get_status();
+            pump(&egui::Context::default());
+            assert_eq!(other.get_status(), initial);
+        })
+        .join()
+        .unwrap();
+        assert_eq!(app.get_status(), initial, "ran before this thread pumped");
+        pump(&ctx);
+        assert_eq!(app.get_status(), "from a worker");
+    }
+
+    #[test]
+    fn events_for_missing_windows_or_ended_threads_are_dropped() {
+        Weak::<AppWindow>::default()
+            .upgrade_in_event_loop(|_| panic!("no window"))
+            .unwrap();
+        let ended = std::thread::spawn(EventLoop::current).join().unwrap();
+        ended.invoke(|| panic!("the thread has ended")).unwrap();
+        let here = EventLoop::current();
+        let ran = Arc::new(AtomicBool::new(false));
+        let flag = ran.clone();
+        std::thread::spawn(move || here.invoke(move || flag.store(true, Ordering::Relaxed)))
+            .join()
+            .unwrap()
+            .unwrap();
+        pump(&egui::Context::default());
+        assert!(ran.load(Ordering::Relaxed));
     }
 }

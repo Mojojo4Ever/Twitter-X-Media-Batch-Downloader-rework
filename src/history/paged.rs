@@ -309,6 +309,7 @@ impl PagedModel {
         let decoded_pages = Arc::new(AtomicU64::new(0));
         #[cfg(test)]
         let decoded = decoded_pages.clone();
+        let events = runtime::EventLoop::current();
         std::thread::spawn(move || {
             while let Ok(key) = receiver.recv() {
                 if weak.strong_count() == 0 {
@@ -325,7 +326,7 @@ impl PagedModel {
                 decoded.fetch_add(1, Ordering::Relaxed);
                 let state = state.clone();
                 let weak = weak.clone();
-                let _ = runtime::invoke_from_event_loop(move || {
+                let _ = events.invoke(move || {
                     if weak.upgrade().is_none() {
                         return;
                     }
@@ -527,6 +528,7 @@ impl PagedModel {
         let revision = self.revision.clone();
         let generation = revision.load(Ordering::Relaxed);
         let alive = Arc::downgrade(&self.alive);
+        let events = runtime::EventLoop::current();
         std::thread::spawn(move || {
             let result = (|| -> rusqlite::Result<Vec<(usize, String, String)>> {
                 let rows = view.rows.read().unwrap();
@@ -557,7 +559,7 @@ impl PagedModel {
                 }
                 Ok(changed)
             })();
-            let _ = runtime::invoke_from_event_loop(move || {
+            let _ = events.invoke(move || {
                 if alive.upgrade().is_none() || revision.load(Ordering::Relaxed) != generation {
                     return;
                 }

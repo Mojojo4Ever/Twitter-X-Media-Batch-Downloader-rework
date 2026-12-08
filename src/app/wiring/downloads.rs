@@ -75,7 +75,7 @@ pub(in crate::app) fn downloads(app: &AppWindow, shared: &Shared) {
                     download_policy,
                 )
                 .await;
-                let _ = crate::ui::runtime::invoke_from_event_loop(move || {
+                let _ = ui.event_loop().invoke(move || {
                     if let Some(app) = ui.upgrade() {
                         app.set_is_busy(false);
                         match result {
@@ -241,7 +241,7 @@ pub(in crate::app) fn downloads(app: &AppWindow, shared: &Shared) {
                     .lock()
                     .unwrap_or_else(|e| e.into_inner())
                     .clone();
-                let _ = crate::ui::runtime::invoke_from_event_loop(move || {
+                let _ = ui.event_loop().invoke(move || {
                     if let Some(app) = ui.upgrade() {
                         if let Some(entries) = history_snapshot {
                             history_ui::refresh(&app, &entries, &filter.0, filter.1);
@@ -410,7 +410,7 @@ pub(in crate::app) fn downloads(app: &AppWindow, shared: &Shared) {
                     .lock()
                     .unwrap_or_else(|e| e.into_inner())
                     .clone();
-                let _ = crate::ui::runtime::invoke_from_event_loop(move || {
+                let _ = ui.event_loop().invoke(move || {
                     if let Some(app) = ui.upgrade() {
                         if let Some(media) = media.as_ref() {
                             crate::ui::models::refresh_ui_model(&app, media);

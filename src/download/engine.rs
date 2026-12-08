@@ -1161,7 +1161,8 @@ async fn download_attempt(
             Err(error) => return Err(DownloadError::Failed(error.to_string())),
         }
     };
-    let mut last_progress = std::time::Instant::now();
+    // The first chunk is always shown; later ones at most every 60 ms.
+    let mut last_progress: Option<std::time::Instant> = None;
     let mut stream = response.bytes_stream();
     let mut downloaded = 0u64;
     while let Some(next) = tokio::select! {
@@ -1205,7 +1206,9 @@ async fn download_attempt(
                 .transfers[slot.slot]
                 .downloaded = downloaded;
         }
-        if last_progress.elapsed() >= Duration::from_millis(60) || fraction >= 1.0 {
+        if last_progress.is_none_or(|at| at.elapsed() >= Duration::from_millis(60))
+            || fraction >= 1.0
+        {
             if let Some(slot) = &aggregate {
                 let detail = slot
                     .metrics
@@ -1214,7 +1217,7 @@ async fn download_attempt(
                     .detail();
                 reporter.detail(detail);
             }
-            last_progress = std::time::Instant::now();
+            last_progress = Some(std::time::Instant::now());
         }
     }
     if let Err(error) = file.flush().await {
