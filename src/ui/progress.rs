@@ -8,10 +8,11 @@ use crate::ui::runtime::{Model, Weak};
 /// the order the events were reported.
 pub(crate) fn to_window(ui: Weak<AppWindow>) -> Progress {
     let window = ui.clone();
+    let events = ui.event_loop();
     Progress::new(
         move |event| {
             let ui = ui.clone();
-            let _ = crate::ui::runtime::invoke_from_event_loop(move || {
+            let _ = events.invoke(move || {
                 if let Some(app) = ui.upgrade() {
                     apply(&app, event);
                 }

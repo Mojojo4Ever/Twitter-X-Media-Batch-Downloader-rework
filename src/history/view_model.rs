@@ -191,7 +191,7 @@ pub fn register(
             })
             .await;
 
-            let _ = crate::ui::runtime::invoke_from_event_loop(move || {
+            let _ = ui.event_loop().invoke(move || {
                 if let Some(app) = ui.upgrade() {
                     app.set_history_busy(false);
                     match result {
@@ -260,7 +260,7 @@ pub fn register(
             if let Ok(Ok(entries)) = restored {
                 *history.lock().unwrap() = entries;
             }
-            let _ = crate::ui::runtime::invoke_from_event_loop(move || {
+            let _ = ui.event_loop().invoke(move || {
                 if let Some(app) = ui.upgrade() {
                     app.set_history_busy(false);
                     let filter = filter.lock().unwrap_or_else(|error| error.into_inner());

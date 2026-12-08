@@ -249,7 +249,7 @@ pub(crate) fn spawn_extraction_job(
                 };
                 let ui_profile_json = profile_json.clone();
                 let ui_for_completion = ui.clone();
-                let _ = crate::ui::runtime::invoke_from_event_loop(move || {
+                let _ = ui_for_completion.event_loop().invoke(move || {
                     if let Some(app) = ui_for_completion.upgrade() {
                         if publish_results {
                             crate::accounts::profile::apply_account_profile(
@@ -309,7 +309,7 @@ pub(crate) fn spawn_extraction_job(
                 });
             }
             Err(error) => {
-                let _ = crate::ui::runtime::invoke_from_event_loop(move || {
+                let _ = ui.event_loop().invoke(move || {
                     if let Some(app) = ui.upgrade() {
                         let toast_kind = if error == "Extraction cancelled." {
                             "info"

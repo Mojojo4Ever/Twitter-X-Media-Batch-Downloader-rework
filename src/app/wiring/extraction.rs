@@ -266,7 +266,7 @@ pub(in crate::app) fn extraction(app: &AppWindow, shared: &Shared) {
                         Ok(Err(error)) => format!("Could not export JSON: {error}"),
                         Err(error) => format!("Could not export JSON: {error}"),
                     };
-                    let _ = crate::ui::runtime::invoke_from_event_loop(move || {
+                    let _ = ui.event_loop().invoke(move || {
                         if let Some(app) = ui.upgrade() {
                             let toast_kind = if message.starts_with("Could not") {
                                 "error"
