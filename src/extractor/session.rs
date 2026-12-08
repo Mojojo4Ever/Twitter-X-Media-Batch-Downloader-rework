@@ -1,5 +1,6 @@
 use super::{
     error::{ErrorKind, ExtractError, Result},
+    operations::{self, Catalog, Operation},
     parse::string,
     signer::Signer,
 };
@@ -11,7 +12,7 @@ use reqwest::{
 use serde_json::{Value, json};
 use std::{
     collections::HashMap,
-    path::Path,
+    path::{Path, PathBuf},
     sync::Arc,
     time::{Duration, Instant},
 };
@@ -20,14 +21,9 @@ use url::Url;
 pub const USER_AGENT: &str =
     "Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0";
 const BEARER: &str = "Bearer AAAAAAAAAAAAAAAAAAAAANRILgAAAAAAnNwIzUejRCOuH5E6I8xnZz4puTs%3D1Zv7ttfk8LF81IUq16cHjhLTvJu4FA33AGWWjCpTnA";
-pub const USER_LOOKUP: &str = "/graphql/ck5KkZ8t5cOmoLssopN99Q/UserByScreenName";
-pub const USER_REST: &str = "/graphql/8r5oa_2vD0WkhIAOkY4TTA/UserByRestId";
-pub const TWEETS: &str = "/graphql/E8Wq-_jFSaU7hxVcuOPR9g/UserTweets";
-pub const MEDIA: &str = "/graphql/jCRhbOzdgOHp6u9H4g2tEg/UserMedia";
-pub const REPLIES: &str = "/graphql/-O3QOHrVn1aOm_cF5wyTCQ/UserTweetsAndReplies";
-pub const LIKES: &str = "/graphql/TGEKkJG_meudeaFcqaxM-Q/Likes";
-pub const BOOKMARKS: &str = "/graphql/pLtjrO4ubNh996M_Cubwsg/Bookmarks";
-const SEARCH: &str = "/graphql/uGB-gNd5HE4TkpO70OcFNw/SearchTimeline";
+/// How often a session may re-read query IDs from X's web bundle. A 404 can
+/// also mean a missing account, so this keeps lookups from refetching it.
+const REDISCOVERY_INTERVAL: Duration = Duration::from_secs(30 * 60);
 const BODY_LIMIT: usize = 24 * 1024 * 1024;
 
 pub struct Session {
@@ -38,17 +34,16 @@ pub struct Session {
     signer: Option<Signer>,
     api_root: String,
     site_root: Url,
+    /// Where X's web bundles are served from.
+    assets_root: String,
+    /// Where discovered query IDs are saved; none in tests.
+    data_dir: Option<PathBuf>,
     lookups: HashMap<String, (Instant, Value)>,
     owner: Option<(Instant, Value)>,
-    search: Option<SearchOperation>,
+    operations: Catalog,
+    last_discovery: Option<Instant>,
     pub rate_limit: Option<Value>,
     reset_at: Option<i64>,
-}
-#[derive(Debug)]
-struct SearchOperation {
-    path: String,
-    features: Vec<String>,
-    toggles: Vec<String>,
 }
 
 pub async fn bounded_body(mut response: reqwest::Response, limit: usize) -> Result<Vec<u8>> {
@@ -83,6 +78,8 @@ impl Session {
     pub async fn new(token: &str, data_dir: &Path) -> Result<Self> {
         let mut session = Self::with_roots(token, "https://x.com/", "https://x.com/i/api")?;
         session.signer = Signer::load_or_fetch(&session.client, data_dir).await;
+        session.operations = operations::load(data_dir);
+        session.data_dir = Some(data_dir.to_path_buf());
         Ok(session)
     }
     fn with_roots(token: &str, site_root: &str, api_root: &str) -> Result<Self> {
@@ -112,9 +109,12 @@ impl Session {
             signer: None,
             api_root: api_root.into(),
             site_root,
+            assets_root: "https://abs.twimg.com".into(),
+            data_dir: None,
             lookups: HashMap::new(),
             owner: None,
-            search: None,
+            operations: Catalog::default(),
+            last_discovery: None,
             rate_limit: None,
             reset_at: None,
         })
@@ -273,8 +273,8 @@ impl Session {
             return Ok(body.clone());
         }
         let body = self
-            .request(
-                USER_LOOKUP,
+            .call(
+                Operation::UserByScreenName,
                 json!({"screen_name":key,"withGrokTranslatedBio":false}),
                 profile_features(),
                 json!({"withAuxiliaryUserLabels":true}),
@@ -324,8 +324,8 @@ impl Session {
                 )
             })?;
         let body = self
-            .request(
-                USER_REST,
+            .call(
+                Operation::UserByRestId,
                 json!({"userId":id}),
                 profile_features(),
                 json!({}),
@@ -341,21 +341,21 @@ impl Session {
     }
     pub async fn timeline(
         &mut self,
-        endpoint: &str,
+        operation: Operation,
         id: &str,
         count: usize,
         cursor: &str,
     ) -> Result<Value> {
         let mut variables = json!({"count":count,"includePromotedContent":false});
-        if endpoint != BOOKMARKS {
+        if operation != Operation::Bookmarks {
             variables["userId"] = id.into();
             variables["withVoice"] = true.into();
-            if endpoint == REPLIES {
+            if operation == Operation::UserTweetsAndReplies {
                 variables["withCommunity"] = true.into();
             } else {
                 variables["withQuickPromoteEligibilityTweetFields"] = false.into();
             }
-            if endpoint == MEDIA || endpoint == LIKES {
+            if matches!(operation, Operation::UserMedia | Operation::Likes) {
                 variables["withClientEventToken"] = false.into();
                 variables["withBirdwatchNotes"] = false.into();
             }
@@ -363,8 +363,8 @@ impl Session {
         if !cursor.is_empty() {
             variables["cursor"] = cursor.into();
         }
-        self.request(
-            endpoint,
+        self.call(
+            operation,
             variables,
             timeline_features(),
             json!({"withArticlePlainText":false}),
@@ -382,49 +382,102 @@ impl Session {
         if !cursor.is_empty() {
             variables["cursor"] = cursor.into();
         }
-        let result = self.search_request(variables.clone()).await;
+        self.call(
+            Operation::SearchTimeline,
+            variables,
+            timeline_features(),
+            json!({"withArticlePlainText":false}),
+        )
+        .await
+        .map_err(search_error)
+    }
+    /// Sends `operation`. A 404 means its query ID may be out of date: the
+    /// current IDs are then read from X's web bundle, and if this operation's
+    /// ID changed the request is sent once more.
+    async fn call(
+        &mut self,
+        operation: Operation,
+        variables: Value,
+        features: Value,
+        toggles: Value,
+    ) -> Result<Value> {
+        let used = self.operations.id(operation).to_owned();
+        let result = self
+            .send(
+                operation,
+                variables.clone(),
+                features.clone(),
+                toggles.clone(),
+            )
+            .await;
         if result
             .as_ref()
             .is_err_and(|error| error.status_code == Some(404))
+            && self.rediscover().await
+            && self.operations.id(operation) != used
         {
-            if let Ok(operation) = self.discover_search().await {
-                self.search = Some(operation);
-                return self.search_request(variables).await.map_err(search_error);
-            }
-            return result.map_err(search_error);
+            return self.send(operation, variables, features, toggles).await;
         }
         result
     }
-    async fn search_request(&mut self, variables: Value) -> Result<Value> {
-        let mut features = timeline_features();
-        let mut toggles = json!({"withArticlePlainText":false});
-        let path = if let Some(operation) = &self.search {
-            for feature in &operation.features {
-                features
-                    .as_object_mut()
-                    .unwrap()
-                    .entry(feature.clone())
-                    .or_insert(false.into());
-            }
-            for toggle in &operation.toggles {
-                toggles[toggle] = false.into();
-            }
-            operation.path.clone()
-        } else {
-            SEARCH.into()
-        };
+    async fn send(
+        &mut self,
+        operation: Operation,
+        variables: Value,
+        mut features: Value,
+        mut toggles: Value,
+    ) -> Result<Value> {
+        self.operations
+            .complete(operation, &mut features, &mut toggles);
+        let path = self.operations.path(operation);
         self.request(&path, variables, features, toggles).await
     }
-    async fn discover_search(&self) -> Result<SearchOperation> {
+    /// Reads the current query IDs from X's web bundle and saves them. Runs at
+    /// most once per [`REDISCOVERY_INTERVAL`]; returns whether IDs were found.
+    async fn rediscover(&mut self) -> bool {
+        if self
+            .last_discovery
+            .is_some_and(|at| at.elapsed() < REDISCOVERY_INTERVAL)
+        {
+            return false;
+        }
+        self.last_discovery = Some(Instant::now());
+        let found = match self.read_bundle().await {
+            Ok(found) if !found.is_empty() => found,
+            Ok(_) => {
+                crate::platform::logging::warn(
+                    "X's web bundle lists none of the operations the app uses.",
+                );
+                return false;
+            }
+            Err(error) => {
+                crate::platform::logging::warn(format!(
+                    "Could not read X's current query IDs: {}",
+                    error.message
+                ));
+                return false;
+            }
+        };
+        self.operations.merge(found);
+        if let Some(directory) = &self.data_dir {
+            operations::save(directory, &self.operations);
+        }
+        crate::platform::logging::info("Updated X query IDs from its web bundle.");
+        true
+    }
+    async fn read_bundle(&self) -> Result<Catalog> {
         let page = discovery(&self.client, self.site_root.as_str(), 2 * 1024 * 1024).await?;
-        let pattern = regex::Regex::new(
-            r"https://abs\.twimg\.com/responsive-web/client-web/main\.[A-Za-z0-9_-]+\.js",
-        )
+        let pattern = regex::Regex::new(&format!(
+            r"{}/responsive-web/client-web/main\.[A-Za-z0-9_-]+\.js",
+            regex::escape(&self.assets_root)
+        ))
         .unwrap();
         let bundle = pattern
             .find(&page)
             .ok_or_else(|| ExtractError::other("Official main bundle was not found"))?;
-        parse_search_operation(&discovery(&self.client, bundle.as_str(), 10 * 1024 * 1024).await?)
+        Ok(operations::parse(
+            &discovery(&self.client, bundle.as_str(), 10 * 1024 * 1024).await?,
+        ))
     }
 }
 fn search_error(mut error: ExtractError) -> ExtractError {
@@ -435,33 +488,6 @@ fn search_error(mut error: ExtractError) -> ExtractError {
         error.reset_at_unix = None;
     }
     error
-}
-fn parse_search_operation(script: &str) -> Result<SearchOperation> {
-    let pattern = regex::Regex::new(
-        r#"queryId\s*:\s*"([A-Za-z0-9_-]{10,80})"\s*,\s*operationName\s*:\s*"SearchTimeline""#,
-    )
-    .unwrap();
-    let captures = pattern
-        .captures(script)
-        .ok_or_else(|| ExtractError::other("SearchTimeline operation was not found"))?;
-    let start = captures.get(0).unwrap().end();
-    let end = script[start..]
-        .char_indices()
-        .nth(4096)
-        .map_or(script.len(), |(offset, _)| start + offset);
-    let record = script[start..end].split("}}").next().unwrap_or_default();
-    let metadata = |key: &str| -> Result<Vec<String>> {
-        let pattern = regex::Regex::new(&format!(r"{key}\s*:\s*(\[[^\]]*\])")).unwrap();
-        match pattern.captures(record) {
-            Some(value) => Ok(serde_json::from_str(&value[1])?),
-            None => Ok(vec![]),
-        }
-    };
-    Ok(SearchOperation {
-        path: format!("/graphql/{}/SearchTimeline", &captures[1]),
-        features: metadata("featureSwitches")?,
-        toggles: metadata("fieldToggles")?,
-    })
 }
 fn classify_errors(body: &Value) -> Option<(ErrorKind, String)> {
     let errors = body["errors"].as_array().filter(|v| !v.is_empty())?;
@@ -503,4 +529,120 @@ fn profile_features() -> Value {
 fn timeline_features() -> Value {
     serde_json::from_str(include_str!("timeline_features.json"))
         .expect("embedded feature flags are valid JSON")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::Mutex;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    /// A fake x.com: the built-in query IDs are stale (404), and the web
+    /// bundle lists a new ID for UserTweets only.
+    async fn fake_x() -> (String, Arc<Mutex<Vec<String>>>) {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let root = format!("http://{}", listener.local_addr().unwrap());
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let (log, page_root) = (seen.clone(), root.clone());
+        tokio::spawn(async move {
+            loop {
+                let (mut socket, _) = listener.accept().await.unwrap();
+                let mut request = Vec::new();
+                let mut buffer = [0; 4096];
+                while !request.windows(4).any(|window| window == b"\r\n\r\n") {
+                    let read = socket.read(&mut buffer).await.unwrap();
+                    if read == 0 {
+                        break;
+                    }
+                    request.extend_from_slice(&buffer[..read]);
+                }
+                let line = String::from_utf8_lossy(&request).into_owned();
+                let path = line.split_whitespace().nth(1).unwrap_or_default();
+                let path = path.split('?').next().unwrap().to_owned();
+                log.lock().unwrap().push(path.clone());
+                let (status, body) = match path.as_str() {
+                    "/" => (
+                        "200 OK",
+                        format!(
+                            r#"<script src="{page_root}/responsive-web/client-web/main.test1.js"></script>"#
+                        ),
+                    ),
+                    "/responsive-web/client-web/main.test1.js" => (
+                        "200 OK",
+                        r#"e.exports={queryId:"NewTweets_1234567",operationName:"UserTweets",metadata:{featureSwitches:[],fieldToggles:[]}}}"#.into(),
+                    ),
+                    "/i/api/graphql/NewTweets_1234567/UserTweets" => {
+                        ("200 OK", r#"{"data":{"fresh":true}}"#.into())
+                    }
+                    _ => ("404 Not Found", String::new()),
+                };
+                let response = format!(
+                    "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                );
+                let _ = socket.write_all(response.as_bytes()).await;
+            }
+        });
+        (root, seen)
+    }
+
+    fn session(root: &str, data_dir: &Path) -> Session {
+        let mut session =
+            Session::with_roots("", &format!("{root}/"), &format!("{root}/i/api")).unwrap();
+        session.assets_root = root.into();
+        session.data_dir = Some(data_dir.to_path_buf());
+        session
+    }
+
+    #[tokio::test]
+    async fn a_stale_query_id_is_rediscovered_retried_and_saved() {
+        let (root, seen) = fake_x().await;
+        let directory = crate::download::saved_files::tests::Fixture::new();
+        let mut session = session(&root, &directory.0);
+        let body = session
+            .timeline(Operation::UserTweets, "1", 20, "")
+            .await
+            .unwrap();
+        assert_eq!(body["data"]["fresh"], true);
+        assert_eq!(
+            *seen.lock().unwrap(),
+            [
+                "/i/api/graphql/E8Wq-_jFSaU7hxVcuOPR9g/UserTweets",
+                "/",
+                "/responsive-web/client-web/main.test1.js",
+                "/i/api/graphql/NewTweets_1234567/UserTweets",
+            ]
+        );
+        // The next session starts with the ID that worked.
+        assert_eq!(
+            operations::load(&directory.0).id(Operation::UserTweets),
+            "NewTweets_1234567"
+        );
+        seen.lock().unwrap().clear();
+        let mut next = self::session(&root, &directory.0);
+        next.operations = operations::load(&directory.0);
+        next.timeline(Operation::UserTweets, "1", 20, "")
+            .await
+            .unwrap();
+        assert_eq!(
+            *seen.lock().unwrap(),
+            ["/i/api/graphql/NewTweets_1234567/UserTweets"]
+        );
+    }
+
+    #[tokio::test]
+    async fn a_missing_account_does_not_refetch_the_bundle_on_every_lookup() {
+        let (root, seen) = fake_x().await;
+        let directory = crate::download::saved_files::tests::Fixture::new();
+        let mut session = session(&root, &directory.0);
+        for _ in 0..3 {
+            let error = session.lookup("nobody").await.unwrap_err();
+            assert_eq!(error.kind, ErrorKind::UserNotFound);
+        }
+        let seen = seen.lock().unwrap();
+        let bundle_reads = seen.iter().filter(|path| path.ends_with(".js")).count();
+        assert_eq!(bundle_reads, 1, "{seen:?}");
+        // The bundle had no new UserByScreenName ID, so nothing was retried.
+        assert_eq!(seen.len(), 3 + 2, "{seen:?}");
+    }
 }
