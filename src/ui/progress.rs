@@ -1,7 +1,7 @@
 //! Shows fetch and download progress in the window.
 use crate::AppWindow;
 use crate::download::progress::{Event, Progress};
-use crate::ui::models::{refresh_ui_model, to_ui_model};
+use crate::ui::models::{patch_ui_rows, refresh_ui_model, to_ui_model};
 use crate::ui::runtime::{Model, Weak};
 
 /// A reporter that applies each event to the window on its event loop, in
@@ -32,6 +32,7 @@ fn apply(app: &AppWindow, event: Event) {
         Event::Detail(detail) => app.set_progress_detail(detail),
         Event::Progress(progress) => app.set_progress(progress),
         Event::Rows(media) => refresh_ui_model(app, &media),
+        Event::ChangedRows(media) => patch_ui_rows(app, &media),
         Event::FetchedPage {
             generation,
             media,

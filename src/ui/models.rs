@@ -296,26 +296,66 @@ pub(crate) fn update_rows_in_place(
     {
         return Some(rows);
     }
-    for (index, mut row) in rows.into_iter().enumerate() {
-        let shown = model.row_data(index).unwrap();
-        // Keep images that are already decoded for this row.
-        if row.preview_image.size().width == 0 {
-            row.preview_image = shown.preview_image.clone();
-        }
-        if row.detail_image.size().width == 0 {
-            row.detail_image = shown.detail_image.clone();
-        }
-        if row.author_avatar_image.size().width == 0
-            && row.author_avatar_url == shown.author_avatar_url
-            && row.author_avatar_square == shown.author_avatar_square
-        {
-            row.author_avatar_image = shown.author_avatar_image.clone();
-        }
-        if !same_row(&row, &shown) {
-            model.set_row_data(index, row);
-        }
+    for (index, row) in rows.into_iter().enumerate() {
+        replace_row(model, index, row);
     }
     None
+}
+
+/// Shows only the `changed` media, matched by media index; every other row is
+/// kept as it is. Media that is not shown is skipped.
+pub fn patch_ui_rows(app: &AppWindow, changed: &[MediaCandidate]) {
+    let current = app.get_media_items();
+    if let Some(model) = current
+        .as_any()
+        .downcast_ref::<crate::history::paged::PagedModel>()
+    {
+        model.apply_candidates(changed);
+    } else if let Some(model) = current.as_any().downcast_ref::<VecModel<MediaItem>>() {
+        patch_rows(model, to_ui_rows(changed));
+    }
+    crate::media::results::refresh_selection_state(app);
+}
+
+pub(crate) fn patch_rows(model: &impl Model<Data = MediaItem>, rows: Vec<MediaItem>) {
+    for row in rows {
+        // Rows are usually in media order, so try the row at that position first.
+        let hint = usize::try_from(row.media_index).ok();
+        let index = hint
+            .filter(|&index| {
+                model
+                    .row_data(index)
+                    .is_some_and(|shown| shown.media_index == row.media_index)
+            })
+            .or_else(|| {
+                model
+                    .iter()
+                    .position(|shown| shown.media_index == row.media_index)
+            });
+        if let Some(index) = index {
+            replace_row(model, index, row);
+        }
+    }
+}
+
+/// Writes `row` at `index` if it changed, keeping images already decoded there.
+fn replace_row(model: &impl Model<Data = MediaItem>, index: usize, mut row: MediaItem) {
+    let shown = model.row_data(index).unwrap();
+    if row.preview_image.size().width == 0 {
+        row.preview_image = shown.preview_image.clone();
+    }
+    if row.detail_image.size().width == 0 {
+        row.detail_image = shown.detail_image.clone();
+    }
+    if row.author_avatar_image.size().width == 0
+        && row.author_avatar_url == shown.author_avatar_url
+        && row.author_avatar_square == shown.author_avatar_square
+    {
+        row.author_avatar_image = shown.author_avatar_image.clone();
+    }
+    if !same_row(&row, &shown) {
+        model.set_row_data(index, row);
+    }
 }
 
 fn same_row(row: &MediaItem, shown: &MediaItem) -> bool {
@@ -400,5 +440,37 @@ mod ui_model_refresh_tests {
         assert!(update_rows_in_place(&model, vec![row(1, "Ready"), row(0, "Ready")]).is_some());
         assert!(update_rows_in_place(&model, vec![row(0, "Ready")]).is_some());
         assert_eq!(model.row_data(0).unwrap().media_index, 0);
+    }
+
+    #[test]
+    fn patches_write_only_the_changed_media_wherever_it_is_shown() {
+        let thumbnail = Image::from_rgba8(crate::ui::runtime::SharedPixelBuffer::new(4, 3));
+        let mut sorted = row(5, "Ready");
+        sorted.preview_image = thumbnail.clone();
+        // Row 1 holds media 5: the rows are not in media order.
+        let model = Recording {
+            rows: VecModel::from(vec![row(0, "Ready"), sorted, row(2, "Ready")]),
+            written: RefCell::default(),
+        };
+
+        patch_rows(
+            &model,
+            vec![
+                row(2, "Saved"),
+                row(5, "Failed"),
+                row(9, "Saved"),
+                row(0, "Ready"),
+            ],
+        );
+
+        assert_eq!(
+            *model.written.borrow(),
+            vec![2, 1],
+            "unchanged and unknown media are skipped"
+        );
+        assert_eq!(model.row_data(2).unwrap().status, "Saved");
+        assert_eq!(model.row_data(1).unwrap().status, "Failed");
+        assert_eq!(model.row_data(1).unwrap().preview_image.size().width, 4);
+        assert_eq!(model.row_count(), 3);
     }
 }

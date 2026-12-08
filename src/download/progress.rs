@@ -16,9 +16,11 @@ pub(crate) enum Event {
     Detail(String),
     /// The progress bar, from 0 to 100.
     Progress(f32),
-    /// Media whose download status changed. When only changed items are
-    /// listed, the rest keep their rows.
+    /// Every result, so each row is rebuilt.
     Rows(Vec<MediaCandidate>),
+    /// Only media whose download status changed; other rows are kept as they
+    /// are. Cheap on large result lists.
+    ChangedRows(Vec<MediaCandidate>),
     /// A fetch page arrived. `media` is set when the results are shown on Home;
     /// otherwise only the count is shown, in Library or the batch queue.
     FetchedPage {
