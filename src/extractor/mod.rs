@@ -7,6 +7,8 @@
 
 mod error;
 mod extract;
+#[cfg(test)]
+mod golden;
 mod operations;
 mod parse;
 pub(crate) mod pool;

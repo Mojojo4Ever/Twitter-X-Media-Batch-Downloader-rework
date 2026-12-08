@@ -1,0 +1,26 @@
+{
+  "timeline_v2": {
+    "data": { "user": { "result": { "timeline_v2": { "timeline": { "instructions": [
+      { "type": "TimelineAddEntries", "entries": [
+        { "content": { "entryType": "TimelineTimelineItem", "itemContent": { "itemType": "TimelineTweet", "tweet_results": { "result": { "rest_id": "1", "legacy": { "id_str": "1", "full_text": "v2" } } } } } }
+      ] }
+    ] } } } } }
+  },
+  "bookmarks": {
+    "data": { "bookmark_timeline_v2": { "timeline": { "instructions": [
+      { "type": "TimelineAddEntries", "entries": [
+        { "content": { "entryType": "TimelineTimelineItem", "itemContent": { "itemType": "TimelineTweet", "tweet_results": { "result": { "rest_id": "2", "legacy": { "id_str": "2", "full_text": "bookmarked" } } } } } },
+        { "content": { "entryType": "TimelineTimelineCursor", "cursorType": "Bottom", "value": "B" } }
+      ] }
+    ] } } }
+  },
+  "search": {
+    "data": { "search_by_raw_query": { "search_timeline": { "timeline": { "instructions": [
+      { "type": "TimelineAddEntries", "entries": [
+        { "content": { "entryType": "TimelineTimelineCursor", "cursorType": "Bottom", "value": "ONLY_CURSOR" } }
+      ] }
+    ] } } } }
+  },
+  "missing": { "data": { "user": { "result": { "__typename": "User" } } } },
+  "not_an_array": { "data": { "user": { "result": { "timeline": { "timeline": { "instructions": {} } } } } } }
+}

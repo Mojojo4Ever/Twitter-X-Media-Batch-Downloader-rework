@@ -1,0 +1,88 @@
+{
+  "data": {
+    "search_by_raw_query": {
+      "search_timeline": {
+        "timeline": {
+          "instructions": [
+            {
+              "type": "TimelineAddEntries",
+              "entries": [
+                {
+                  "entryId": "user-1",
+                  "content": {
+                    "entryType": "TimelineTimelineItem",
+                    "itemContent": {
+                      "itemType": "TimelineUser",
+                      "user_results": {
+                        "result": {
+                          "rest_id": "1",
+                          "core": { "screen_name": "first", "name": "First" },
+                          "avatar": { "image_url": "https://pbs.twimg.com/profile_images/1/f_normal.jpg" },
+                          "legacy": { "description": "bio", "followers_count": 5 }
+                        }
+                      }
+                    }
+                  }
+                },
+                {
+                  "entryId": "user-2",
+                  "content": {
+                    "entryType": "TimelineTimelineItem",
+                    "itemContent": {
+                      "itemType": "TimelineUser",
+                      "user_results": { "result": { "rest_id": "2", "core": { "screen_name": "second", "name": "Second" }, "legacy": {} } }
+                    }
+                  }
+                },
+                {
+                  "entryId": "user-dup",
+                  "content": {
+                    "itemContent": {
+                      "itemType": "TimelineUser",
+                      "user_results": { "result": { "rest_id": "1", "core": { "screen_name": "first_again" }, "legacy": {} } }
+                    }
+                  }
+                },
+                {
+                  "entryId": "user-unavailable",
+                  "content": { "itemContent": { "user_results": { "result": { "__typename": "UserUnavailable", "rest_id": "3" } } } }
+                },
+                {
+                  "entryId": "user-no-name",
+                  "content": { "itemContent": { "user_results": { "result": { "rest_id": "4", "legacy": {} } } } }
+                },
+                {
+                  "entryId": "promoted-user",
+                  "content": {
+                    "promotedMetadata": {},
+                    "itemContent": { "user_results": { "result": { "rest_id": "5", "core": { "screen_name": "advert" } } } }
+                  }
+                },
+                {
+                  "entryId": "tweet-in-people",
+                  "content": {
+                    "itemContent": {
+                      "itemType": "TimelineTweet",
+                      "tweet_results": { "result": { "core": { "user_results": { "result": { "rest_id": "6", "core": { "screen_name": "tweet_author" } } } } } }
+                    }
+                  }
+                },
+                {
+                  "entryId": "module",
+                  "content": {
+                    "entryType": "TimelineTimelineModule",
+                    "items": [
+                      { "item": { "itemContent": { "itemType": "TimelineUser", "user_results": { "result": { "rest_id": "7", "core": { "screen_name": "in_module" } } } } } }
+                    ]
+                  }
+                },
+                { "entryId": "cursor-top", "content": { "cursorType": "Top", "value": "TOP" } },
+                { "entryId": "cursor-bottom", "content": { "cursorType": "Bottom", "value": "PEOPLE_BOTTOM" } }
+              ]
+            }
+          ]
+        }
+      }
+    }
+  }
+}

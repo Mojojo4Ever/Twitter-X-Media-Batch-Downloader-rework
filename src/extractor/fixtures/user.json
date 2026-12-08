@@ -1,0 +1,48 @@
+{
+  "data": {
+    "user": {
+      "result": {
+        "__typename": "User",
+        "rest_id": "783214",
+        "is_blue_verified": true,
+        "profile_image_shape": "Square",
+        "core": {
+          "screen_name": "XDevelopers",
+          "name": "Developers",
+          "created_at": "Wed Feb 28 12:00:00 +0000 2007"
+        },
+        "avatar": {
+          "image_url": "https://pbs.twimg.com/profile_images/1683325380441128960/yRsRRjGO_normal.jpg"
+        },
+        "location": { "location": "" },
+        "privacy": { "protected": false },
+        "verification": { "verified": false },
+        "verification_info": { "is_identity_verified": true },
+        "business_account": { "affiliates_count": 3 },
+        "highlights_info": { "highlighted_tweets": "12" },
+        "dm_permissions": { "can_dm": true },
+        "media_permissions": { "can_media_tag": false },
+        "legacy": {
+          "screen_name": "ignored_legacy_name",
+          "name": "Legacy Name",
+          "description": "The voice of the X Dev team",
+          "location": "Internet",
+          "url": "https://t.co/abc",
+          "entities": {
+            "url": { "urls": [ { "expanded_url": "https://developer.x.com" } ] }
+          },
+          "profile_banner_url": "https://pbs.twimg.com/profile_banners/783214/1690000000/",
+          "profile_image_url_https": "https://pbs.twimg.com/profile_images/legacy_normal.png",
+          "followers_count": 512345,
+          "friends_count": "1200",
+          "statuses_count": 4100,
+          "media_count": 870,
+          "listed_count": 9000,
+          "favourites_count": 3,
+          "protected": true,
+          "verified": true
+        }
+      }
+    }
+  }
+}
