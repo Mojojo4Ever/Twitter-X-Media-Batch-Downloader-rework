@@ -8,9 +8,8 @@ use std::{
 
 use rusqlite::{Connection, params};
 
-use crate::download::engine::{
-    self as downloader, ExtractionProfile, HistoryEntry, MediaCandidate,
-};
+use crate::download::engine::{self as downloader, ExtractionProfile, HistoryEntry};
+use crate::media::candidates::MediaCandidate;
 
 enum Command {
     Save(HistoryEntry),
@@ -290,7 +289,7 @@ pub(crate) fn read_entries(connection: &Connection) -> rusqlite::Result<Vec<Hist
         if compact {
             media = super::storage::read_media(connection, &id)?;
         } else {
-            downloader::restore_preview_details(&mut media, &response);
+            crate::media::candidates::restore_preview_details(&mut media, &response);
         }
         let profile: Option<ExtractionProfile> =
             profile_json.and_then(|value| serde_json::from_str(&value).ok());
@@ -363,7 +362,7 @@ fn migrate_json_history() -> Vec<HistoryEntry> {
     };
     for entry in &entries {
         let mut entry = entry.clone();
-        downloader::restore_preview_details(&mut entry.media, &entry.json);
+        crate::media::candidates::restore_preview_details(&mut entry.media, &entry.json);
         save_history(entry);
     }
     flush();

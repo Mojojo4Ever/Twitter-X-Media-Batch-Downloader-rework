@@ -1,6 +1,6 @@
 use crate::AppWindow;
 use crate::AuthTokenItem;
-use crate::download::engine::AppSettings;
+use crate::config::AppSettings;
 use crate::extractor::ErrorKind;
 use crate::fetch::error::FetchError;
 use serde::{Deserialize, Serialize};
@@ -244,7 +244,7 @@ fn busy(app: &AppWindow) -> bool {
         || app.get_tool_update_busy()
 }
 pub fn register(app: &AppWindow) {
-    register_with_writer(app, crate::download::engine::save_settings);
+    register_with_writer(app, crate::config::save_settings);
 }
 pub(crate) fn register_with_writer(
     app: &AppWindow,

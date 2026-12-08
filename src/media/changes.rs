@@ -43,7 +43,8 @@ pub fn annotate(current: &mut HistoryEntry, history: &[HistoryEntry]) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::download::engine::{ExtractionProfile, MediaCandidate};
+    use crate::download::engine::ExtractionProfile;
+    use crate::media::candidates::MediaCandidate;
     fn entry(id: &str, assets: &[&str]) -> HistoryEntry {
         HistoryEntry {
             id: id.into(),

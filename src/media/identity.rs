@@ -1,4 +1,4 @@
-use crate::download::engine::MediaCandidate;
+use crate::media::candidates::MediaCandidate;
 
 /// The source asset ID does not change when image size or video bitrate changes.
 pub fn asset_id(item: &MediaCandidate) -> String {

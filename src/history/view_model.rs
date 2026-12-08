@@ -29,7 +29,7 @@ pub fn refresh(app: &AppWindow, entries: &[HistoryEntry], query: &str, saved_onl
             .count()
             .min(i32::MAX as usize) as i32,
     );
-    let rows = downloader::to_history_model(entries, "", saved_only)
+    let rows = crate::ui::models::to_history_model(entries, "", saved_only)
         .iter()
         .collect();
     let query = query.trim().to_lowercase();
@@ -49,7 +49,7 @@ pub fn refresh(app: &AppWindow, entries: &[HistoryEntry], query: &str, saved_onl
                 .any(|value| value.to_lowercase().contains(&query))
         })
         .collect();
-    app.set_history_items(downloader::model_from_history_rows(rows));
+    app.set_history_items(crate::ui::models::model_from_history_rows(rows));
     crate::media::images::load_history_avatars(app);
     crate::download::commands::refresh_details(app, entries);
     crate::fetch::sessions::refresh_details(app, entries);
@@ -101,7 +101,7 @@ fn parse_import(text: &str) -> Result<Vec<HistoryEntry>, String> {
             entry.id = id.to_string();
         }
         ids.insert(entry.id.clone());
-        downloader::restore_preview_details(&mut entry.media, &entry.json);
+        crate::media::candidates::restore_preview_details(&mut entry.media, &entry.json);
         if entry.download.is_none() {
             crate::fetch::archives::restore_text(&mut entry);
             crate::download::saved_files::reconcile(&mut entry.media);
@@ -294,7 +294,7 @@ mod tests {
             id: "1".into(),
             username: "demo".into(),
             source_url: "https://x.com/demo".into(),
-            media: vec![downloader::MediaCandidate {
+            media: vec![crate::media::candidates::MediaCandidate {
                 url: "https://video.twimg.com/example.mp4".into(),
                 media_index: 7,
                 media_type: "video".into(),

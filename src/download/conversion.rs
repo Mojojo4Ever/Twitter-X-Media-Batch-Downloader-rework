@@ -1,7 +1,8 @@
 use crate::AppWindow;
-use crate::download::engine::{self as downloader, BackendState, HistoryEntry, MediaCandidate};
+use crate::download::engine::{BackendState, HistoryEntry};
 use crate::download::gifs as gif_conversion;
 use crate::history::db as history_db;
+use crate::media::candidates::MediaCandidate;
 use std::{
     collections::HashSet,
     path::{Path, PathBuf},
@@ -116,7 +117,7 @@ fn refresh(context: &Context, entries: Vec<HistoryEntry>) {
         crate::history::view_model::refresh(&app, &entries, &filter.0, filter.1);
         if app.get_selected_tab() != crate::library::TAB {
             crate::download::commands::refresh_details(&app, &entries);
-            downloader::refresh_ui_model(&app, &backend.lock().unwrap().candidates);
+            crate::ui::models::refresh_ui_model(&app, &backend.lock().unwrap().candidates);
             if let Some(model) = app
                 .get_media_items()
                 .as_any()

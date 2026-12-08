@@ -1,4 +1,5 @@
-use crate::download::engine::{HistoryEntry, MediaCandidate};
+use crate::download::engine::HistoryEntry;
+use crate::media::candidates::MediaCandidate;
 use flate2::{Compression, read::ZlibDecoder, write::ZlibEncoder};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
@@ -371,7 +372,7 @@ pub fn migrate(connection: &Connection) -> rusqlite::Result<usize> {
         )?;
         let mut media: Vec<MediaCandidate> =
             serde_json::from_str(&raw_media).map_err(data_error)?;
-        crate::download::engine::restore_preview_details(&mut media, &response);
+        crate::media::candidates::restore_preview_details(&mut media, &response);
         write_payload(&transaction, id, &username, &media, &response)?;
         transaction.execute(
             "UPDATE history_entries SET media_json='[]',response_json=?2 WHERE id=?1",
@@ -1055,7 +1056,7 @@ mod tests {
                         response
                     };
                     if !compact {
-                        crate::download::engine::restore_preview_details(&mut media, &response);
+                        crate::media::candidates::restore_preview_details(&mut media, &response);
                     }
                     (
                         Sha256::digest(serde_json::to_vec(&media).unwrap()).into(),

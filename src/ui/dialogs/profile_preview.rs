@@ -7,7 +7,7 @@ impl Desktop {
     pub(in crate::ui) fn open_profile_preview(&mut self, kind: &'static str, url: &str) {
         self.profile_preview = Some((
             kind,
-            crate::download::engine::original_profile_image_url(kind, url),
+            crate::accounts::profile::original_profile_image_url(kind, url),
         ));
     }
 

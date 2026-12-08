@@ -1,4 +1,5 @@
-use crate::download::engine::{DownloadRecord, ExtractionProfile, HistoryEntry, MediaCandidate};
+use crate::download::engine::{DownloadRecord, ExtractionProfile, HistoryEntry};
+use crate::media::candidates::MediaCandidate;
 use crate::media::identity;
 use std::collections::{HashMap, HashSet};
 

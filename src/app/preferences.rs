@@ -1,7 +1,7 @@
 use crate::AppTheme;
 use crate::AppWindow;
 use crate::RendererSettings;
-use crate::download::engine::AppSettings;
+use crate::config::AppSettings;
 
 // Scope IDs match Settings categories; 5 is Fetch options and -1 is all preferences.
 fn planned(current: AppSettings, scope: i32, gpu_supported: bool) -> Option<AppSettings> {
@@ -68,7 +68,7 @@ fn planned(current: AppSettings, scope: i32, gpu_supported: bool) -> Option<AppS
 }
 
 pub fn register(app: &AppWindow) {
-    register_with_writer(app, crate::download::engine::save_settings);
+    register_with_writer(app, crate::config::save_settings);
 }
 
 pub(crate) fn register_with_writer(app: &AppWindow, write: impl Fn(AppSettings) -> bool + 'static) {
@@ -165,11 +165,11 @@ pub(crate) fn register_with_writer(app: &AppWindow, write: impl Fn(AppSettings) 
             app.set_concurrent_downloads_index(settings.concurrent_downloads as i32 - 1);
             app.set_retry_attempts(settings.retry_attempts as i32);
             app.set_filename_format(settings.filename_format.clone());
-            app.set_filename_preview(crate::download::engine::filename_preview(
+            app.set_filename_preview(crate::download::naming::filename_preview(
                 &settings.filename_format,
             ));
             app.set_folder_name_format(settings.folder_name_format.clone());
-            app.set_folder_name_preview(crate::download::engine::folder_name_preview(
+            app.set_folder_name_preview(crate::download::naming::folder_name_preview(
                 &settings.folder_name_format,
             ));
             app.set_separate_media_folders(settings.separate_media_folders);

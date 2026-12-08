@@ -42,7 +42,7 @@ fn record(id: &str, profile: downloader::ExtractionProfile) -> downloader::Histo
         username: id.into(),
         tweet_count: 2,
         media: (0..2)
-            .map(|index| downloader::MediaCandidate {
+            .map(|index| crate::media::candidates::MediaCandidate {
                 media_index: index,
                 media_type: "photo".into(),
                 username: id.into(),
@@ -117,7 +117,7 @@ fn fixture() -> (AppWindow, Arc<Mutex<downloader::BackendState>>) {
         shown.lock().unwrap().history_id = id;
         shown.lock().unwrap().candidates = record.media.clone();
         app.set_source_url(record.source_url);
-        app.set_media_items(downloader::to_ui_model(&record.media));
+        app.set_media_items(crate::ui::models::to_ui_model(&record.media));
         app.set_media_count(2);
         app.set_has_output(true);
         app.global::<crate::MediaSelection>().invoke_clear();
