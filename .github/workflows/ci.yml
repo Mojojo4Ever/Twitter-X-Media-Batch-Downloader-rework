@@ -1,0 +1,65 @@
+name: CI
+
+# Checks every push to main and every pull request. Releases are built by
+# build.yml, which only runs when started from the Actions tab.
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  fmt:
+    name: rustfmt
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+      - run: cargo fmt --all --check
+
+  check:
+    name: clippy and tests (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: windows
+            os: windows-latest
+          - name: linux
+            os: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ci-${{ matrix.name }}
+
+      # The UI tests render frames with wgpu. Hosted Linux runners have no GPU,
+      # so Mesa's software Vulkan driver (lavapipe) stands in for one.
+      - name: Install software Vulkan driver
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers
+
+      # Deny-level lints fail the job. Warnings are reported but allowed for now:
+      # most are too-many-arguments in modules the refactor phase splits up.
+      - name: Clippy
+        run: cargo clippy --locked --workspace --all-targets
+
+      - name: Tests
+        run: cargo test --locked --workspace

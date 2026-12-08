@@ -4195,14 +4195,14 @@ mod overall_progress_tests {
         let server = tokio::spawn(async move {
             let mut request = [0; 4096];
             let (mut first, _) = listener.accept().await.unwrap();
-            first.read(&mut request).await.unwrap();
+            let _request_len = first.read(&mut request).await.unwrap();
             first
                 .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 4\r\nConnection: close\r\n\r\nDATA")
                 .await
                 .unwrap();
             drop(first);
             let (mut second, _) = listener.accept().await.unwrap();
-            second.read(&mut request).await.unwrap();
+            let _request_len = second.read(&mut request).await.unwrap();
             second
                 .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 4\r\nConnection: close\r\n\r\n")
                 .await
