@@ -386,7 +386,7 @@ mod tests {
             },
             ..Default::default()
         };
-        tokens::initialize(&crate::download::engine::AppSettings {
+        tokens::initialize(&crate::config::AppSettings {
             auth_token: "rotate-a".into(),
             auth_token_history: vec![
                 record("rotate-b", "valid"),

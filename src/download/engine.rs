@@ -17,12 +17,27 @@ use tokio::{io::AsyncWriteExt, time::sleep};
 use crate::AppWindow;
 
 use crate::platform::paths as data_paths;
-// Moved out of this file; re-exported so existing callers keep their paths.
-pub use crate::accounts::profile::*;
-pub use crate::config::*;
-pub use crate::download::naming::*;
-pub use crate::media::candidates::*;
-pub use crate::ui::models::*;
+
+use crate::accounts::profile::{
+    account_profile_username, account_string, profile_image_url, publish_account_preview,
+};
+use crate::download::naming::{
+    current_date_label, file_extension, media_filename, part_file, render_folder_name,
+    sanitize_folder_component,
+};
+use crate::media::candidates::{MediaCandidate, collect_media, selected_media_url};
+use crate::ui::models::{refresh_ui_model, to_ui_model};
+// Used by the tests below through `use super::*`.
+#[cfg(test)]
+use crate::{
+    accounts::profile::original_profile_image_url,
+    config::AppSettings,
+    media::candidates::{
+        ImageVariant, detail_preview_url, fallback_thumbnail_url, image_url_with_size,
+        photo_preview_url, thumb_url, thumbnail_url,
+    },
+    ui::models::to_ui_rows,
+};
 
 pub const POSTS_PER_REQUEST: usize = 100;
 

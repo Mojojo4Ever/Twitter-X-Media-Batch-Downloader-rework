@@ -1,5 +1,5 @@
 use crate::AppWindow;
-use crate::download::engine::MediaCandidate;
+use crate::media::candidates::MediaCandidate;
 use futures_util::StreamExt;
 use sha2::{Digest, Sha256};
 use std::{

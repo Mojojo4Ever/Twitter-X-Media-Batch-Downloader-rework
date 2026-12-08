@@ -1,5 +1,6 @@
 use super::*;
-use crate::download::engine::{DownloadRecord, MediaCandidate};
+use crate::download::engine::DownloadRecord;
+use crate::media::candidates::MediaCandidate;
 use crate::ui::runtime::{self, VecModel};
 use std::{
     io::{Read, Write},

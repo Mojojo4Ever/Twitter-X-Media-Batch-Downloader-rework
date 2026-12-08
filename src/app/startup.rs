@@ -77,7 +77,7 @@ pub async fn run() -> Result<(), crate::ui::runtime::PlatformError> {
         })
         .ok();
     i18n::initialize();
-    let (settings, settings_problem) = downloader::load_settings();
+    let (settings, settings_problem) = crate::config::load_settings();
     auth_tokens::initialize(&settings);
     let proxy_error = network_proxy::configure(&settings.proxy_url).err();
     network_timeouts::configure(settings.fetch_timeout_secs, settings.http_timeout_secs);
@@ -211,7 +211,7 @@ pub async fn run() -> Result<(), crate::ui::runtime::PlatformError> {
             }
         });
     }
-    app.set_account_profile(downloader::empty_account_profile());
+    app.set_account_profile(crate::accounts::profile::empty_account_profile());
     let ui = app.as_weak();
     app.global::<I18n>().set_language("initializing".into());
     let backend = Arc::new(Mutex::new(downloader::BackendState::default()));
@@ -388,14 +388,16 @@ pub async fn run() -> Result<(), crate::ui::runtime::PlatformError> {
         settings.filename_format.clone()
     };
     app.set_filename_format(filename_format.clone());
-    app.set_filename_preview(downloader::filename_preview(&filename_format));
+    app.set_filename_preview(crate::download::naming::filename_preview(&filename_format));
     let folder_name_format = if settings.folder_name_format.trim().is_empty() {
         "{handle}".to_owned()
     } else {
         settings.folder_name_format.clone()
     };
     app.set_folder_name_format(folder_name_format.clone());
-    app.set_folder_name_preview(downloader::folder_name_preview(&folder_name_format));
+    app.set_folder_name_preview(crate::download::naming::folder_name_preview(
+        &folder_name_format,
+    ));
     app.set_output_dir(
         data_paths::output_dir(settings.output_dir.as_deref())
             .map_err(|error| {
@@ -648,7 +650,7 @@ pub async fn run() -> Result<(), crate::ui::runtime::PlatformError> {
             app.set_media_count(0);
             app.set_has_output(false);
             app.set_has_more(false);
-            app.set_account_profile(downloader::empty_account_profile());
+            app.set_account_profile(crate::accounts::profile::empty_account_profile());
             app.set_selected_media_index(-1);
             {
                 let mut data = backend.lock().unwrap_or_else(|e| e.into_inner());
@@ -791,7 +793,7 @@ pub async fn run() -> Result<(), crate::ui::runtime::PlatformError> {
             app.set_progress(0.0);
             app.set_progress_detail("".into());
             app.set_status(format!("Downloading {pending_count} media files…"));
-            downloader::refresh_ui_model(&app, &candidates);
+            crate::ui::models::refresh_ui_model(&app, &candidates);
 
             let ui = ui.clone();
             let cancel = cancel.clone();
@@ -1026,7 +1028,7 @@ pub async fn run() -> Result<(), crate::ui::runtime::PlatformError> {
                 let _ = crate::ui::runtime::invoke_from_event_loop(move || {
                     if let Some(app) = ui.upgrade() {
                         if let Some(media) = media.as_ref() {
-                            downloader::refresh_ui_model(&app, media);
+                            crate::ui::models::refresh_ui_model(&app, media);
                             media_results::retain_pending_selection(&app);
                             app.set_progress(100.0);
                         }
@@ -1140,7 +1142,7 @@ pub async fn run() -> Result<(), crate::ui::runtime::PlatformError> {
                 && let Some(app) = ui.upgrade()
             {
                 app.set_output_dir(path.to_string_lossy().into_owned());
-                downloader::save_settings(settings_from_app(&app));
+                crate::config::save_settings(settings_from_app(&app));
             }
         });
     }
@@ -1217,7 +1219,7 @@ pub async fn run() -> Result<(), crate::ui::runtime::PlatformError> {
         app.on_save_theme_mode(move |mode| {
             if let Some(app) = ui.upgrade() {
                 app.set_theme_mode(mode);
-                downloader::save_settings(settings_from_app(&app));
+                crate::config::save_settings(settings_from_app(&app));
             }
         });
     }
@@ -1227,7 +1229,7 @@ pub async fn run() -> Result<(), crate::ui::runtime::PlatformError> {
         app.on_save_theme_preset(move |preset| {
             if let Some(app) = ui.upgrade() {
                 app.global::<AppTheme>().set_preset(preset);
-                downloader::save_settings(settings_from_app(&app));
+                crate::config::save_settings(settings_from_app(&app));
             }
         });
     }
@@ -1237,7 +1239,7 @@ pub async fn run() -> Result<(), crate::ui::runtime::PlatformError> {
         app.on_save_language(move |language| {
             if let Some(app) = ui.upgrade() {
                 i18n::apply_language(&app, language.as_str());
-                downloader::save_settings(settings_from_app(&app));
+                crate::config::save_settings(settings_from_app(&app));
             }
         });
     }
@@ -1247,7 +1249,7 @@ pub async fn run() -> Result<(), crate::ui::runtime::PlatformError> {
         app.global::<RendererSettings>().on_choose(move |mode| {
             let Some(app) = ui.upgrade() else { return };
             renderer_preferences::choose(&app, mode.as_str(), || {
-                downloader::save_settings(settings_from_app(&app))
+                crate::config::save_settings(settings_from_app(&app))
             });
         });
     }
@@ -1294,11 +1296,15 @@ pub async fn run() -> Result<(), crate::ui::runtime::PlatformError> {
         app.on_settings_changed(move || {
             if let Some(app) = ui.upgrade() {
                 let filename_format = app.get_filename_format().to_string();
-                app.set_filename_preview(downloader::filename_preview(&filename_format));
+                app.set_filename_preview(crate::download::naming::filename_preview(
+                    &filename_format,
+                ));
                 let folder_name_format = app.get_folder_name_format().to_string();
-                app.set_folder_name_preview(downloader::folder_name_preview(&folder_name_format));
+                app.set_folder_name_preview(crate::download::naming::folder_name_preview(
+                    &folder_name_format,
+                ));
                 auth_tokens::set_rotation(app.get_rotate_auth_tokens());
-                downloader::save_settings(settings_from_app(&app));
+                crate::config::save_settings(settings_from_app(&app));
             }
         });
     }

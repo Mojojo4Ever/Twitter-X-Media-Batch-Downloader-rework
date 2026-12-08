@@ -1,5 +1,5 @@
 use crate::app::notifications::show_toast;
-use crate::download::engine::{self as downloader, BackendState, HistoryEntry};
+use crate::download::engine::{BackendState, HistoryEntry};
 use crate::fetch::request as fetch_request;
 use crate::{AppWindow, MediaSelection};
 use std::sync::{Arc, Mutex};
@@ -41,7 +41,7 @@ pub fn register(
                 let rows = if stored.is_some() {
                     Vec::new()
                 } else {
-                    downloader::to_ui_rows(&entry.media)
+                    crate::ui::models::to_ui_rows(&entry.media)
                 };
                 let profile_json = crate::history::storage::account_json(&entry.json)
                     .map_err(|e| e.to_string())?;
@@ -113,14 +113,14 @@ pub fn register(
                                 crate::history::paged::PagedModel::for_app(&app, view),
                             )
                         } else {
-                            downloader::model_from_rows(rows)
+                            crate::ui::models::model_from_rows(rows)
                         });
                         app.set_media_count(count.min(i32::MAX as usize) as i32);
                         app.set_has_output(!entry.json.is_empty());
                         app.set_has_more(entry.has_more);
-                        app.set_account_profile(downloader::account_profile_from_json(
-                            &profile_json,
-                        ));
+                        app.set_account_profile(
+                            crate::accounts::profile::account_profile_from_json(&profile_json),
+                        );
                         let message = format!("Loaded fetch from {}.", entry.fetched_at);
                         if !from_batch {
                             app.set_status(message.clone());
@@ -270,7 +270,8 @@ pub async fn settle_history(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::download::engine::{ExtractionProfile, MediaCandidate};
+    use crate::download::engine::ExtractionProfile;
+    use crate::media::candidates::MediaCandidate;
     use crate::ui::runtime::{self, Model};
     use std::{
         cell::Cell,

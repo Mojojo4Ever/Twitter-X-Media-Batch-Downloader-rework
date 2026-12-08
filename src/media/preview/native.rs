@@ -533,7 +533,7 @@ mod tests {
         let runtime = tokio::runtime::Runtime::new().unwrap();
         let fixture = std::env::var_os("TWITTERDL_LIVE_PREVIEW_FIXTURE")
             .expect("Set TWITTERDL_LIVE_PREVIEW_FIXTURE");
-        let candidates: Vec<crate::download::engine::MediaCandidate> =
+        let candidates: Vec<crate::media::candidates::MediaCandidate> =
             serde_json::from_slice(&std::fs::read(fixture).unwrap()).unwrap();
         assert!(!candidates.is_empty());
         for (index, candidate) in candidates.into_iter().enumerate() {

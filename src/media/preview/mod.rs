@@ -1,6 +1,6 @@
 use crate::AppWindow;
 use crate::PreviewPlayback;
-use crate::download::engine::{self as downloader, MediaCandidate};
+use crate::media::candidates::MediaCandidate;
 use std::{
     sync::{
         Arc, Mutex,
@@ -278,7 +278,7 @@ async fn source(
         return Ok((uri.to_string(), None));
     }
     // Use the best video variant, independently of the download quality setting.
-    let url = downloader::selected_media_url(candidate, "highest", "orig");
+    let url = crate::media::candidates::selected_media_url(candidate, "highest", "orig");
     let parsed = reqwest::Url::parse(&url).map_err(|_| "This video has no playable URL.")?;
     if !matches!(parsed.scheme(), "https" | "http") {
         return Err("This video has no playable URL.".into());
@@ -533,11 +533,11 @@ mod tests {
             let app = AppWindow::new().unwrap();
             app.set_is_busy(true);
             app.set_is_extracting(true);
-            app.set_media_items(downloader::to_ui_model(&[MediaCandidate {
+            app.set_media_items(crate::ui::models::to_ui_model(&[MediaCandidate {
                 media_index: 42,
                 media_type: kind.into(),
                 url: "https://example.invalid/low.mp4".into(),
-                variants: vec![downloader::VideoVariant {
+                variants: vec![crate::media::candidates::VideoVariant {
                     url: "https://example.invalid/high.mp4".into(),
                     bitrate: 2000,
                     ..Default::default()
@@ -549,7 +549,7 @@ mod tests {
             assert_eq!(item.media_type, kind);
             assert!(displayed_candidate(&app, 0).is_none());
             assert!(displayed_candidate(&app, -1).is_none());
-            app.set_media_items(downloader::to_ui_model(&[MediaCandidate {
+            app.set_media_items(crate::ui::models::to_ui_model(&[MediaCandidate {
                 media_index: 42,
                 media_type: "photo".into(),
                 ..Default::default()
@@ -570,7 +570,9 @@ mod tests {
             saved_path: path.to_string_lossy().into_owned(),
             ..Default::default()
         };
-        app.set_media_items(downloader::to_ui_model(std::slice::from_ref(&candidate)));
+        app.set_media_items(crate::ui::models::to_ui_model(std::slice::from_ref(
+            &candidate,
+        )));
         app.set_is_busy(true);
         app.set_is_extracting(true);
         let player = register(&app);
@@ -588,7 +590,7 @@ mod tests {
         }
         let generation = player.generation.load(Ordering::Acquire);
         let frames = app.global::<PreviewPlayback>().get_frame_count();
-        app.set_media_items(downloader::to_ui_model(&[
+        app.set_media_items(crate::ui::models::to_ui_model(&[
             candidate,
             MediaCandidate {
                 media_index: 43,

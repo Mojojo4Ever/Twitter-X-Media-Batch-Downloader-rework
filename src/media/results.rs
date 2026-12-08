@@ -9,8 +9,6 @@ use crate::AppWindow;
 use crate::MediaItem;
 use crate::MediaResults;
 use crate::MediaSelection;
-#[cfg(test)]
-use crate::download::engine as downloader;
 use crate::history::paged::PagedModel;
 
 pub fn matches_kind(media_type: &str, kind: &str) -> bool {
@@ -618,7 +616,7 @@ mod tests {
 
     #[test]
     fn filters_keep_source_indices_and_order_for_preview_and_download() {
-        let items = downloader::model_from_rows(
+        let items = crate::ui::models::model_from_rows(
             ["photo", "animated_gif", "video", "photo"]
                 .into_iter()
                 .enumerate()
@@ -685,7 +683,7 @@ mod combination_tests {
         assert!(matches_filter("photo", REPLY | QUOTE, "all@quote"));
         assert!(!matches_filter("photo", REPLY | QUOTE, "all@original"));
         assert!(!matches_filter("photo", REPOST | REPLY, "all@reply"));
-        let items = downloader::model_from_rows(
+        let items = crate::ui::models::model_from_rows(
             [
                 ("photo", 0),
                 ("photo", REPOST),
@@ -740,7 +738,7 @@ mod combination_tests {
         assert_eq!(toggle_kind("video", "video"), "none");
         assert!(matches_kind("photo", "photo|video"));
         assert!(!matches_kind("text", "photo|video"));
-        let items = downloader::model_from_rows(
+        let items = crate::ui::models::model_from_rows(
             ["photo", "animated_gif", "video", "text"]
                 .into_iter()
                 .enumerate()

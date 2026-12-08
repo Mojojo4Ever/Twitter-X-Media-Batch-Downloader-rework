@@ -1,7 +1,8 @@
 use crate::AppWindow;
-use crate::download::engine::{self as downloader, BackendState, HistoryEntry, MediaCandidate};
+use crate::download::engine::{BackendState, HistoryEntry};
 use crate::history::db as history_db;
 use crate::history::view_model as history_ui;
+use crate::media::candidates::MediaCandidate;
 use std::{
     collections::HashSet,
     sync::{
@@ -195,7 +196,10 @@ pub fn watch(
                                     }
                                     let mut state = backend.lock().unwrap();
                                     if reconcile_missing(&mut state.candidates, &missing) {
-                                        downloader::refresh_ui_model(&app, &state.candidates);
+                                        crate::ui::models::refresh_ui_model(
+                                            &app,
+                                            &state.candidates,
+                                        );
                                     }
                                     drop(state);
                                     if dirty {
@@ -358,7 +362,7 @@ pub(crate) mod tests {
             candidates: candidates.clone(),
             ..Default::default()
         }));
-        let summary = downloader::download_all(
+        let summary = crate::download::engine::download_all(
             candidates,
             "all",
             fixture.0.clone(),

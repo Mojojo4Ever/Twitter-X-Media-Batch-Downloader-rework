@@ -93,7 +93,7 @@ fn publish_account(
         profile: account.entry.profile.clone(),
         ..Default::default()
     };
-    let model = downloader::to_ui_model(&account.entry.media);
+    let model = crate::ui::models::to_ui_model(&account.entry.media);
     for (index, item) in account.entry.media.iter().enumerate() {
         if item.status == "Saved"
             && item.media_type == "photo"
@@ -110,10 +110,14 @@ fn publish_account(
         }
     }
     let current = app.get_media_items();
-    if !same_media || downloader::update_rows_in_place(&current, model.iter().collect()).is_some() {
+    if !same_media
+        || crate::ui::models::update_rows_in_place(&current, model.iter().collect()).is_some()
+    {
         app.set_media_items(model);
     }
-    app.set_account_profile(downloader::account_profile_from_json(&account.entry.json));
+    app.set_account_profile(crate::accounts::profile::account_profile_from_json(
+        &account.entry.json,
+    ));
     app.set_download_batch_id(account.entry.id.clone());
     app.set_download_batch_title(account.entry.account_name.clone());
     app.set_download_batch_folder(account.entry.download.as_ref().unwrap().output_dir.clone());
@@ -145,7 +149,7 @@ fn rows(accounts: &[catalog::Account]) -> Vec<HistoryItem> {
     accounts
         .iter()
         .map(|account| {
-            let profile = downloader::account_profile_from_json(&account.entry.json);
+            let profile = crate::accounts::profile::account_profile_from_json(&account.entry.json);
             HistoryItem {
                 id: account.key.clone(),
                 title: account.entry.account_name.clone(),
@@ -274,7 +278,7 @@ fn register_context(app: &AppWindow, context: Context) {
                 let rows = crate::accounts::labels::decorate_library(&app, rows(&accounts));
                 app.update_library(|data| {
                     data.loading = false;
-                    data.items = downloader::model_from_history_rows(rows);
+                    data.items = crate::ui::models::model_from_history_rows(rows);
                 });
                 crate::media::images::load_history_avatars(&app);
                 let data = app.get_library();

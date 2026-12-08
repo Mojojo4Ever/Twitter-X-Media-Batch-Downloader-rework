@@ -1,7 +1,8 @@
 use super::storage::{self, StoredEntry};
 use crate::{
     MediaItem,
-    download::engine::{self as downloader, HistoryEntry, MediaCandidate},
+    download::engine::HistoryEntry,
+    media::candidates::MediaCandidate,
     ui::runtime::{self, Model, ModelRc},
 };
 use rusqlite::Connection;
@@ -319,7 +320,7 @@ impl PagedModel {
                     rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
                 )
                 .and_then(|connection| storage::read_page(&connection, &source.id, key.1))
-                .map(|candidates| downloader::to_ui_rows(&candidates));
+                .map(|candidates| crate::ui::models::to_ui_rows(&candidates));
                 #[cfg(test)]
                 decoded.fetch_add(1, Ordering::Relaxed);
                 let state = state.clone();

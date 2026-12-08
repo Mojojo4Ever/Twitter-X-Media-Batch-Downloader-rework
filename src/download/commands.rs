@@ -1,7 +1,8 @@
 use crate::AppWindow;
 use crate::DownloadedFile;
-use crate::download::engine::{self as downloader, DownloadRecord, HistoryEntry, MediaCandidate};
+use crate::download::engine::{self as downloader, DownloadRecord, HistoryEntry};
 use crate::history::db as history_db;
+use crate::media::candidates::MediaCandidate;
 use crate::ui::runtime::{ModelRc, VecModel};
 use std::{
     path::{Path, PathBuf},
@@ -43,7 +44,7 @@ pub fn make_entry(
         fetched_at: if earlier {
             String::new()
         } else {
-            downloader::current_date_label()
+            crate::download::naming::current_date_label()
         },
         source_url: source.source_url.clone(),
         account_name: source.account_name.clone(),

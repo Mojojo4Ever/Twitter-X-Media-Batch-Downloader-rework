@@ -26,7 +26,7 @@ struct Entry {
 
 fn avatar(record: &downloader::HistoryEntry) -> (String, bool) {
     let json = crate::history::storage::account_json(&record.json).unwrap_or_default();
-    let profile = downloader::account_profile_from_json(&json);
+    let profile = crate::accounts::profile::account_profile_from_json(&json);
     (profile.avatar_url, profile.avatar_square)
 }
 

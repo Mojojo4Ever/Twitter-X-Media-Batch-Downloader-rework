@@ -20,7 +20,7 @@ use std::sync::{
 };
 
 pub(crate) fn empty_media_model() -> ModelRc<MediaItem> {
-    downloader::model_from_rows(Vec::<MediaItem>::new())
+    crate::ui::models::model_from_rows(Vec::<MediaItem>::new())
 }
 
 pub(crate) fn current_profile_from_ui(app: &AppWindow) -> downloader::ExtractionProfile {
@@ -159,7 +159,7 @@ pub(crate) fn spawn_extraction_job(
                 };
                 let mut entry = downloader::HistoryEntry {
                     id: history_id.clone(),
-                    fetched_at: downloader::current_date_label(),
+                    fetched_at: crate::download::naming::current_date_label(),
                     source_url: profile.url.clone(),
                     account_name: outcome.account_name.clone(),
                     username: if outcome.username.is_empty() {
@@ -252,16 +252,18 @@ pub(crate) fn spawn_extraction_job(
                 let _ = crate::ui::runtime::invoke_from_event_loop(move || {
                     if let Some(app) = ui_for_completion.upgrade() {
                         if publish_results {
-                            downloader::apply_account_profile(
+                            crate::accounts::profile::apply_account_profile(
                                 &app,
-                                downloader::account_profile_from_json(&ui_profile_json),
+                                crate::accounts::profile::account_profile_from_json(
+                                    &ui_profile_json,
+                                ),
                             );
                             app.set_media_items(if let Some(view) = view {
                                 crate::ui::runtime::ModelRc::new(
                                     crate::history::paged::PagedModel::for_app(&app, view),
                                 )
                             } else {
-                                downloader::to_ui_model(&ui_candidates)
+                                crate::ui::models::to_ui_model(&ui_candidates)
                             });
                             app.set_media_count(media_count as i32);
                             app.set_has_output(true);

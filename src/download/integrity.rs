@@ -1,5 +1,6 @@
 use crate::AppWindow;
-use crate::download::engine::{BackendState, HistoryEntry, MediaCandidate};
+use crate::download::engine::{BackendState, HistoryEntry};
+use crate::media::candidates::MediaCandidate;
 use sha2::{Digest, Sha256};
 use std::{
     collections::BTreeMap,
@@ -309,10 +310,7 @@ pub fn register(
                         BTreeMap::new()
                     }
                 };
-                crate::download::engine::refresh_ui_model(
-                    &app,
-                    &backend.lock().unwrap().candidates,
-                );
+                crate::ui::models::refresh_ui_model(&app, &backend.lock().unwrap().candidates);
                 if let Some(model) = app
                     .get_media_items()
                     .as_any()

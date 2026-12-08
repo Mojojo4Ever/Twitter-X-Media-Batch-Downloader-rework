@@ -15,10 +15,10 @@ fn preferences() -> AppWindow {
         let app = app.as_weak();
         move || {
             let app = app.upgrade().unwrap();
-            app.set_filename_preview(crate::download::engine::filename_preview(
+            app.set_filename_preview(crate::download::naming::filename_preview(
                 &app.get_filename_format(),
             ));
-            app.set_folder_name_preview(crate::download::engine::folder_name_preview(
+            app.set_folder_name_preview(crate::download::naming::folder_name_preview(
                 &app.get_folder_name_format(),
             ));
         }

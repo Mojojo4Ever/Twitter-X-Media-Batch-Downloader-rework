@@ -1,7 +1,8 @@
 //! One derived archive per source/filter group; SQLite keeps the original sessions.
-use crate::download::engine::{HistoryEntry, MediaCandidate};
+use crate::download::engine::HistoryEntry;
 use crate::download::saved_files;
 use crate::fetch::sessions as fetch_sessions;
+use crate::media::candidates::MediaCandidate;
 use crate::media::identity as media_identity;
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
@@ -106,7 +107,7 @@ fn merge_json(current: &HistoryEntry, previous: &[&HistoryEntry]) -> (String, us
 fn json_media_key(post: &Value, asset: &Value) -> String {
     // Reuse the extractor's URL/variant selection and the same stable media identity.
     let wrapper = json!({"tweets": [{"tweet_id": post.get("tweet_id").cloned().unwrap_or_default(), "media": [asset]}]});
-    crate::download::engine::collect_media(&wrapper)
+    crate::media::candidates::collect_media(&wrapper)
         .first()
         .map(media_identity::key)
         .unwrap_or_else(|| asset.to_string())
@@ -137,7 +138,7 @@ pub fn restore_text(entry: &mut HistoryEntry) -> bool {
         .max()
         .map_or(0, |index| index + 1);
     let mut changed = false;
-    for mut item in crate::download::engine::collect_media(&value)
+    for mut item in crate::media::candidates::collect_media(&value)
         .into_iter()
         .filter(|item| item.media_type == "text")
     {
@@ -404,7 +405,7 @@ mod tests {
         assert_eq!(backend.pagination_json(), latest.json);
         let baseline: Value = serde_json::from_str(&backend.pagination_json()).unwrap();
         assert_eq!(baseline["tweets"].as_array().unwrap().len(), 2);
-        let rows = crate::download::engine::to_history_model(&entries, "", false);
+        let rows = crate::ui::models::to_history_model(&entries, "", false);
         use crate::ui::runtime::Model;
         assert_eq!(rows.row_data(0).unwrap().media_count, 3);
     }
@@ -453,7 +454,7 @@ mod tests {
         let json: Value = serde_json::from_str(&merged.json).unwrap();
         assert_eq!(json["tweets"].as_array().unwrap().len(), 1);
         assert_eq!(json["tweets"][0]["text"], "session 200");
-        assert_eq!(crate::download::engine::collect_media(&json).len(), 2);
+        assert_eq!(crate::media::candidates::collect_media(&json).len(), 2);
         assert_eq!(merged.media.len(), 2);
         let imported: HistoryEntry =
             serde_json::from_str(&serde_json::to_string(&merged).unwrap()).unwrap();

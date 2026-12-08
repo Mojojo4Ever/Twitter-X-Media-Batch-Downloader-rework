@@ -1,5 +1,5 @@
 use crate::AppWindow;
-use crate::download::engine::{self as downloader, HistoryEntry};
+use crate::download::engine::HistoryEntry;
 use serde::Serialize;
 use std::collections::HashMap;
 
@@ -169,8 +169,8 @@ pub fn refresh_details(app: &AppWindow, entries: &[HistoryEntry]) {
         latest.account_name.clone()
     });
     app.set_fetch_sessions_label(label(latest));
-    app.set_fetch_sessions_items(downloader::model_from_history_rows(
-        downloader::history_rows(
+    app.set_fetch_sessions_items(crate::ui::models::model_from_history_rows(
+        crate::ui::models::history_rows(
             group
                 .sessions
                 .into_iter()

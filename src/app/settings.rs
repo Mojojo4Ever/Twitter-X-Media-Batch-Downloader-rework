@@ -2,20 +2,19 @@ use crate::AppTheme;
 use crate::AppWindow;
 use crate::RendererSettings;
 use crate::accounts::tokens as auth_tokens;
-use crate::download::engine as downloader;
 use crate::download::gifs as gif_conversion;
 use crate::fetch::request as fetch_request;
 use crate::platform::paths as data_paths;
 use std::path::PathBuf;
 
-pub(crate) fn settings_from_app(app: &AppWindow) -> downloader::AppSettings {
+pub(crate) fn settings_from_app(app: &AppWindow) -> crate::config::AppSettings {
     let output_dir = PathBuf::from(app.get_output_dir().as_str());
     let gif_options = gif_conversion::Options::from_indices(
         app.get_gif_quality_index(),
         app.get_gif_resolution_index(),
     );
     let theme = app.global::<AppTheme>();
-    downloader::AppSettings {
+    crate::config::AppSettings {
         legacy_dark_mode: false,
         theme_mode: Some(app.get_theme_mode().to_string()),
         theme_preset: theme.get_preset().to_string(),
