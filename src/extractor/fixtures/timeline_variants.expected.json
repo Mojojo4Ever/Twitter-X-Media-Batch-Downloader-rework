@@ -1,0 +1,109 @@
+{
+  "bookmarks": {
+    "ok": [
+      [
+        {
+          "author": {
+            "avatar": "",
+            "avatar_variants": [],
+            "blue_verified": false,
+            "name": "",
+            "user_id": "",
+            "username": "",
+            "verified": false
+          },
+          "conversation_id": "",
+          "created_at": "",
+          "editable_until": "",
+          "edits_remaining": 0,
+          "hashtags": [],
+          "is_quote": false,
+          "is_reply": false,
+          "is_repost": false,
+          "is_translatable": false,
+          "lang": "",
+          "media": [],
+          "mentions": [],
+          "sensitive": false,
+          "source": "",
+          "stats": {
+            "bookmarks": 0,
+            "likes": 0,
+            "quotes": 0,
+            "replies": 0,
+            "retweets": 0,
+            "views": 0
+          },
+          "text": "bookmarked",
+          "tweet_id": "2",
+          "url": "https://x.com/i/status/2"
+        }
+      ],
+      "B",
+      true
+    ]
+  },
+  "missing": {
+    "error": {
+      "kind": "Other",
+      "message": "Timeline is missing or inaccessible"
+    }
+  },
+  "not_an_array": {
+    "error": {
+      "kind": "Other",
+      "message": "Timeline is missing or inaccessible"
+    }
+  },
+  "search": {
+    "ok": [
+      [],
+      "ONLY_CURSOR",
+      false
+    ]
+  },
+  "timeline_v2": {
+    "ok": [
+      [
+        {
+          "author": {
+            "avatar": "",
+            "avatar_variants": [],
+            "blue_verified": false,
+            "name": "",
+            "user_id": "",
+            "username": "",
+            "verified": false
+          },
+          "conversation_id": "",
+          "created_at": "",
+          "editable_until": "",
+          "edits_remaining": 0,
+          "hashtags": [],
+          "is_quote": false,
+          "is_reply": false,
+          "is_repost": false,
+          "is_translatable": false,
+          "lang": "",
+          "media": [],
+          "mentions": [],
+          "sensitive": false,
+          "source": "",
+          "stats": {
+            "bookmarks": 0,
+            "likes": 0,
+            "quotes": 0,
+            "replies": 0,
+            "retweets": 0,
+            "views": 0
+          },
+          "text": "v2",
+          "tweet_id": "1",
+          "url": "https://x.com/i/status/1"
+        }
+      ],
+      "",
+      false
+    ]
+  }
+}

@@ -1,0 +1,37 @@
+{
+  "unavailable": { "__typename": "UserUnavailable", "rest_id": "5" },
+  "no_id": { "__typename": "User", "legacy": { "screen_name": "nobody" } },
+  "legacy_only": {
+    "__typename": "User",
+    "rest_id": "42",
+    "legacy": {
+      "screen_name": "legacy_only",
+      "name": "Only Legacy",
+      "profile_image_url_https": "https://pbs.twimg.com/profile_images/1/abc_bigger.jpeg",
+      "location": "Somewhere",
+      "url": "https://example.com",
+      "created_at": "Mon Jan 01 00:00:00 +0000 2018",
+      "followers_count": "77",
+      "protected": true
+    },
+    "business_account": {},
+    "highlights_info": { "highlighted_tweets": 4 }
+  },
+  "wrong_types": {
+    "rest_id": "43",
+    "is_blue_verified": "yes",
+    "core": { "screen_name": 12, "name": ["x"] },
+    "avatar": { "image_url": "noextension" },
+    "legacy": {
+      "description": { "text": "not a string" },
+      "followers_count": -5,
+      "friends_count": "many",
+      "profile_banner_url": ""
+    }
+  },
+  "search_without_followers": {
+    "rest_id": "44",
+    "core": { "screen_name": "searched", "name": "Searched" },
+    "legacy": { "friends_count": 10 }
+  }
+}

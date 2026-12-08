@@ -1,0 +1,122 @@
+{
+  "missing": {
+    "error": {
+      "kind": "Other",
+      "message": "Account search timeline is missing or inaccessible"
+    }
+  },
+  "people": {
+    "ok": [
+      [
+        {
+          "avatar": "https://pbs.twimg.com/profile_images/1/f.jpg",
+          "avatar_variants": [
+            {
+              "name": "mini",
+              "url": "https://pbs.twimg.com/profile_images/1/f_mini.jpg"
+            },
+            {
+              "name": "normal",
+              "url": "https://pbs.twimg.com/profile_images/1/f_normal.jpg"
+            },
+            {
+              "name": "bigger",
+              "url": "https://pbs.twimg.com/profile_images/1/f_bigger.jpg"
+            },
+            {
+              "name": "200x200",
+              "url": "https://pbs.twimg.com/profile_images/1/f_200x200.jpg"
+            },
+            {
+              "name": "400x400",
+              "url": "https://pbs.twimg.com/profile_images/1/f_400x400.jpg"
+            },
+            {
+              "name": "orig",
+              "url": "https://pbs.twimg.com/profile_images/1/f.jpg"
+            }
+          ],
+          "banner": "",
+          "banner_variants": [],
+          "bio": "bio",
+          "blue_verified": false,
+          "business_account": false,
+          "can_dm": false,
+          "can_media_tag": false,
+          "created_at": "",
+          "favourites_count": 0,
+          "followers": 5,
+          "following": 0,
+          "highlights_count": 0,
+          "id": "1",
+          "identity_verified": false,
+          "listed": 0,
+          "location": "",
+          "media_count": 0,
+          "name": "First",
+          "profile_image_shape": "",
+          "protected": false,
+          "tweets": 0,
+          "url": "",
+          "username": "first",
+          "verified": false
+        },
+        {
+          "avatar": "",
+          "avatar_variants": [],
+          "banner": "",
+          "banner_variants": [],
+          "bio": "",
+          "blue_verified": false,
+          "business_account": false,
+          "can_dm": false,
+          "can_media_tag": false,
+          "created_at": "",
+          "favourites_count": 0,
+          "following": 0,
+          "highlights_count": 0,
+          "id": "2",
+          "identity_verified": false,
+          "listed": 0,
+          "location": "",
+          "media_count": 0,
+          "name": "Second",
+          "profile_image_shape": "",
+          "protected": false,
+          "tweets": 0,
+          "url": "",
+          "username": "second",
+          "verified": false
+        },
+        {
+          "avatar": "",
+          "avatar_variants": [],
+          "banner": "",
+          "banner_variants": [],
+          "bio": "",
+          "blue_verified": false,
+          "business_account": false,
+          "can_dm": false,
+          "can_media_tag": false,
+          "created_at": "",
+          "favourites_count": 0,
+          "following": 0,
+          "highlights_count": 0,
+          "id": "7",
+          "identity_verified": false,
+          "listed": 0,
+          "location": "",
+          "media_count": 0,
+          "name": "",
+          "profile_image_shape": "",
+          "protected": false,
+          "tweets": 0,
+          "url": "",
+          "username": "in_module",
+          "verified": false
+        }
+      ],
+      "PEOPLE_BOTTOM"
+    ]
+  }
+}

@@ -1,0 +1,194 @@
+{
+  "profile": {
+    "ok": {
+      "avatar": "https://pbs.twimg.com/profile_images/1683325380441128960/yRsRRjGO.jpg",
+      "avatar_variants": [
+        {
+          "name": "mini",
+          "url": "https://pbs.twimg.com/profile_images/1683325380441128960/yRsRRjGO_mini.jpg"
+        },
+        {
+          "name": "normal",
+          "url": "https://pbs.twimg.com/profile_images/1683325380441128960/yRsRRjGO_normal.jpg"
+        },
+        {
+          "name": "bigger",
+          "url": "https://pbs.twimg.com/profile_images/1683325380441128960/yRsRRjGO_bigger.jpg"
+        },
+        {
+          "name": "200x200",
+          "url": "https://pbs.twimg.com/profile_images/1683325380441128960/yRsRRjGO_200x200.jpg"
+        },
+        {
+          "name": "400x400",
+          "url": "https://pbs.twimg.com/profile_images/1683325380441128960/yRsRRjGO_400x400.jpg"
+        },
+        {
+          "name": "orig",
+          "url": "https://pbs.twimg.com/profile_images/1683325380441128960/yRsRRjGO.jpg"
+        }
+      ],
+      "banner": "https://pbs.twimg.com/profile_banners/783214/1690000000/",
+      "banner_variants": [
+        {
+          "name": "300x100",
+          "url": "https://pbs.twimg.com/profile_banners/783214/1690000000/300x100"
+        },
+        {
+          "name": "600x200",
+          "url": "https://pbs.twimg.com/profile_banners/783214/1690000000/600x200"
+        },
+        {
+          "name": "1500x500",
+          "url": "https://pbs.twimg.com/profile_banners/783214/1690000000/1500x500"
+        },
+        {
+          "name": "mobile",
+          "url": "https://pbs.twimg.com/profile_banners/783214/1690000000/mobile"
+        },
+        {
+          "name": "mobile_retina",
+          "url": "https://pbs.twimg.com/profile_banners/783214/1690000000/mobile_retina"
+        },
+        {
+          "name": "web",
+          "url": "https://pbs.twimg.com/profile_banners/783214/1690000000/web"
+        },
+        {
+          "name": "web_retina",
+          "url": "https://pbs.twimg.com/profile_banners/783214/1690000000/web_retina"
+        },
+        {
+          "name": "ipad",
+          "url": "https://pbs.twimg.com/profile_banners/783214/1690000000/ipad"
+        },
+        {
+          "name": "ipad_retina",
+          "url": "https://pbs.twimg.com/profile_banners/783214/1690000000/ipad_retina"
+        },
+        {
+          "name": "orig",
+          "url": "https://pbs.twimg.com/profile_banners/783214/1690000000"
+        }
+      ],
+      "bio": "The voice of the X Dev team",
+      "blue_verified": true,
+      "business_account": true,
+      "can_dm": true,
+      "can_media_tag": false,
+      "created_at": "Wed Feb 28 12:00:00 +0000 2007",
+      "favourites_count": 3,
+      "followers": 512345,
+      "following": 1200,
+      "highlights_count": 12,
+      "id": "783214",
+      "identity_verified": true,
+      "listed": 9000,
+      "location": "Internet",
+      "media_count": 870,
+      "name": "Developers",
+      "profile_image_shape": "Square",
+      "protected": true,
+      "tweets": 4100,
+      "url": "https://developer.x.com",
+      "username": "XDevelopers",
+      "verified": true
+    }
+  },
+  "search": {
+    "ok": {
+      "avatar": "https://pbs.twimg.com/profile_images/1683325380441128960/yRsRRjGO.jpg",
+      "avatar_variants": [
+        {
+          "name": "mini",
+          "url": "https://pbs.twimg.com/profile_images/1683325380441128960/yRsRRjGO_mini.jpg"
+        },
+        {
+          "name": "normal",
+          "url": "https://pbs.twimg.com/profile_images/1683325380441128960/yRsRRjGO_normal.jpg"
+        },
+        {
+          "name": "bigger",
+          "url": "https://pbs.twimg.com/profile_images/1683325380441128960/yRsRRjGO_bigger.jpg"
+        },
+        {
+          "name": "200x200",
+          "url": "https://pbs.twimg.com/profile_images/1683325380441128960/yRsRRjGO_200x200.jpg"
+        },
+        {
+          "name": "400x400",
+          "url": "https://pbs.twimg.com/profile_images/1683325380441128960/yRsRRjGO_400x400.jpg"
+        },
+        {
+          "name": "orig",
+          "url": "https://pbs.twimg.com/profile_images/1683325380441128960/yRsRRjGO.jpg"
+        }
+      ],
+      "banner": "https://pbs.twimg.com/profile_banners/783214/1690000000/",
+      "banner_variants": [
+        {
+          "name": "300x100",
+          "url": "https://pbs.twimg.com/profile_banners/783214/1690000000/300x100"
+        },
+        {
+          "name": "600x200",
+          "url": "https://pbs.twimg.com/profile_banners/783214/1690000000/600x200"
+        },
+        {
+          "name": "1500x500",
+          "url": "https://pbs.twimg.com/profile_banners/783214/1690000000/1500x500"
+        },
+        {
+          "name": "mobile",
+          "url": "https://pbs.twimg.com/profile_banners/783214/1690000000/mobile"
+        },
+        {
+          "name": "mobile_retina",
+          "url": "https://pbs.twimg.com/profile_banners/783214/1690000000/mobile_retina"
+        },
+        {
+          "name": "web",
+          "url": "https://pbs.twimg.com/profile_banners/783214/1690000000/web"
+        },
+        {
+          "name": "web_retina",
+          "url": "https://pbs.twimg.com/profile_banners/783214/1690000000/web_retina"
+        },
+        {
+          "name": "ipad",
+          "url": "https://pbs.twimg.com/profile_banners/783214/1690000000/ipad"
+        },
+        {
+          "name": "ipad_retina",
+          "url": "https://pbs.twimg.com/profile_banners/783214/1690000000/ipad_retina"
+        },
+        {
+          "name": "orig",
+          "url": "https://pbs.twimg.com/profile_banners/783214/1690000000"
+        }
+      ],
+      "bio": "The voice of the X Dev team",
+      "blue_verified": true,
+      "business_account": true,
+      "can_dm": true,
+      "can_media_tag": false,
+      "created_at": "Wed Feb 28 12:00:00 +0000 2007",
+      "favourites_count": 3,
+      "followers": 512345,
+      "following": 1200,
+      "highlights_count": 12,
+      "id": "783214",
+      "identity_verified": true,
+      "listed": 9000,
+      "location": "Internet",
+      "media_count": 870,
+      "name": "Developers",
+      "profile_image_shape": "Square",
+      "protected": true,
+      "tweets": 4100,
+      "url": "https://developer.x.com",
+      "username": "XDevelopers",
+      "verified": true
+    }
+  }
+}

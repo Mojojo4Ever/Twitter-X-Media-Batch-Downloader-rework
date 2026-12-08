@@ -123,7 +123,7 @@ pub async fn run(session: &mut Session, request: &Request) -> Result<Value> {
         Target::Likes | Target::Bookmarks => {
             let body = session.authenticated_user().await?;
             (
-                parse::account(&body["data"]["user"]["result"], false)?,
+                parse::profile(&body)?,
                 if target == Target::Likes {
                     Operation::Likes
                 } else {
@@ -137,10 +137,8 @@ pub async fn run(session: &mut Session, request: &Request) -> Result<Value> {
             } else {
                 session.lookup(handle).await?
             };
-            let account = parse::account(&body["data"]["user"]["result"], false)?;
-            if timeline == "likes"
-                && !handle.eq_ignore_ascii_case(parse::string(&account["username"]))
-            {
+            let account = parse::profile(&body)?;
+            if timeline == "likes" && !handle.eq_ignore_ascii_case(&account.username) {
                 return Err(ExtractError::new(
                     ErrorKind::PrivateSourceMismatch,
                     "Likes are private. Use https://x.com/i/likes or the signed-in account's username",
@@ -184,12 +182,7 @@ pub async fn run(session: &mut Session, request: &Request) -> Result<Value> {
         }
     };
     let body = session
-        .timeline(
-            endpoint,
-            parse::string(&account["id"]),
-            request.count,
-            &request.cursor,
-        )
+        .timeline(endpoint, &account.id, request.count, &request.cursor)
         .await?;
     let (tweets, cursor, has_more) = parse::timeline(&body)?;
     Ok(with_rate_limit(
@@ -203,9 +196,9 @@ fn with_rate_limit(mut response: Value, session: &Session) -> Value {
     }
     response
 }
-fn filter(mut tweets: Vec<Value>, request: &Request) -> Vec<Value> {
+fn filter(mut tweets: Vec<parse::Tweet>, request: &Request) -> Vec<parse::Tweet> {
     if request.retweets == Reposts::Skip {
-        tweets.retain(|tweet| tweet["is_repost"] != true);
+        tweets.retain(|tweet| !tweet.is_repost);
     }
     tweets
 }
@@ -247,15 +240,27 @@ mod tests {
     }
     #[test]
     fn filters_drop_only_skipped_reposts_and_keep_every_media_type() {
+        let post = |id: &str, is_repost: bool, kinds: &[&str]| parse::Tweet {
+            tweet_id: id.into(),
+            is_repost,
+            media: kinds
+                .iter()
+                .map(|kind| parse::Media {
+                    r#type: (*kind).into(),
+                    ..Default::default()
+                })
+                .collect(),
+            ..Default::default()
+        };
         let tweets = vec![
-            json!({"tweet_id":"1","is_repost":false,"media":[{"type":"photo"},{"type":"video"}]}),
-            json!({"tweet_id":"2","is_repost":true,"media":[{"type":"photo"}]}),
-            json!({"tweet_id":"3","media":[]}),
+            post("1", false, &["photo", "video"]),
+            post("2", true, &["photo"]),
+            post("3", false, &[]),
         ];
         let filtered = filter(tweets.clone(), &Request::default());
         assert_eq!(filtered.len(), 2, "the repost is skipped by default");
-        assert_eq!(filtered[0]["media"].as_array().unwrap().len(), 2);
-        assert_eq!(filtered[1]["tweet_id"], "3", "text-only posts stay");
+        assert_eq!(filtered[0].media.len(), 2);
+        assert_eq!(filtered[1].tweet_id, "3", "text-only posts stay");
         let request = Request {
             retweets: Reposts::Include,
             ..Request::default()

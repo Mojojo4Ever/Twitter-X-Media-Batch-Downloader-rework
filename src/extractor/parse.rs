@@ -1,26 +1,142 @@
+//! Turns X's GraphQL responses ([`super::x`]) into the app's accounts and
+//! posts. Their JSON form is what fetches return and history keeps, so field
+//! names and meanings here must not change; `golden.rs` checks them.
+
 use super::error::{ErrorKind, ExtractError, Result};
-use serde_json::{Value, json};
-use std::collections::HashSet;
+use super::loose::read;
+use super::x;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use std::collections::{BTreeMap, HashSet};
 use url::Url;
 
-pub fn string(value: &Value) -> &str {
+fn string(value: &Value) -> &str {
     value.as_str().unwrap_or_default()
 }
-fn number(value: &Value) -> u64 {
-    value
-        .as_u64()
-        .or_else(|| value.as_str()?.parse().ok())
-        .unwrap_or(0)
+
+/// An image at a named size.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Sized {
+    pub name: &'static str,
+    pub url: String,
 }
-fn boolean(value: &Value) -> bool {
-    value.as_bool().unwrap_or(false)
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+pub struct Account {
+    pub id: String,
+    pub username: String,
+    pub name: String,
+    pub bio: String,
+    pub avatar: String,
+    pub avatar_variants: Vec<Sized>,
+    pub banner: String,
+    pub banner_variants: Vec<Sized>,
+    pub location: String,
+    pub url: String,
+    pub created_at: String,
+    /// Left out of account search results when X sends no number.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub followers: Option<u64>,
+    pub following: u64,
+    pub tweets: u64,
+    pub media_count: u64,
+    pub listed: u64,
+    pub favourites_count: u64,
+    pub protected: bool,
+    pub verified: bool,
+    pub blue_verified: bool,
+    pub identity_verified: bool,
+    pub business_account: bool,
+    pub profile_image_shape: String,
+    pub highlights_count: u64,
+    pub can_dm: bool,
+    pub can_media_tag: bool,
 }
-fn prefer<'a>(first: &'a Value, second: &'a Value) -> &'a str {
-    if string(first).is_empty() {
-        string(second)
-    } else {
-        string(first)
-    }
+
+/// A post's author, or the account that reposted it.
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+pub struct Author {
+    pub user_id: String,
+    pub username: String,
+    pub name: String,
+    pub avatar: String,
+    pub avatar_variants: Vec<Sized>,
+    pub verified: bool,
+    pub blue_verified: bool,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+pub struct Tweet {
+    pub tweet_id: String,
+    pub url: String,
+    pub text: String,
+    pub lang: String,
+    pub created_at: String,
+    pub source: String,
+    pub sensitive: bool,
+    /// The post was reposted by `reposted_by`; the rest is the original.
+    pub is_repost: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reposted_by: Option<Author>,
+    pub is_reply: bool,
+    pub is_quote: bool,
+    pub conversation_id: String,
+    pub is_translatable: bool,
+    pub edits_remaining: u64,
+    pub editable_until: String,
+    pub author: Author,
+    pub stats: Stats,
+    pub media: Vec<Media>,
+    pub hashtags: Vec<String>,
+    pub mentions: Vec<String>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+pub struct Stats {
+    pub likes: u64,
+    pub retweets: u64,
+    pub replies: u64,
+    pub quotes: u64,
+    pub bookmarks: u64,
+    pub views: u64,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+pub struct Media {
+    /// `photo`, `video` or `animated_gif`.
+    pub r#type: String,
+    pub media_id: String,
+    pub media_key: String,
+    pub thumbnail: String,
+    pub expanded_url: String,
+    pub display_url: String,
+    pub availability: String,
+    pub monetizable: bool,
+    pub width: u64,
+    pub height: u64,
+    pub alt_text: String,
+    pub sizes: BTreeMap<String, Size>,
+    pub thumbs: Vec<Sized>,
+    pub variants: Vec<Variant>,
+    pub aspect_ratio: Vec<Value>,
+    pub duration_ms: u64,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+pub struct Size {
+    pub w: u64,
+    pub h: u64,
+    pub resize: String,
+    pub url: String,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+pub struct Variant {
+    pub url: String,
+    pub content_type: String,
+    pub bitrate: u64,
+    /// Such as `1280x720`, from the URL; empty for playlists.
+    pub resolution: String,
 }
 
 fn avatar_url(value: &str) -> String {
@@ -33,7 +149,7 @@ fn avatar_url(value: &str) -> String {
         .unwrap_or(stem);
     format!("{stem}.{extension}")
 }
-fn avatar_variants(value: &str) -> Vec<Value> {
+fn avatar_variants(value: &str) -> Vec<Sized> {
     if value.is_empty() {
         return vec![];
     }
@@ -49,57 +165,119 @@ fn avatar_variants(value: &str) -> Vec<Value> {
         ("orig", ""),
     ]
     .into_iter()
-    .map(|(name, suffix)| json!({"name":name,"url":format!("{stem}{suffix}.{extension}")}))
+    .map(|(name, suffix)| Sized {
+        name,
+        url: format!("{stem}{suffix}.{extension}"),
+    })
     .collect()
 }
-fn banner_variants(value: &str) -> Vec<Value> {
+
+fn banner_variants(value: &str) -> Vec<Sized> {
     if value.is_empty() {
         return vec![];
     }
-    ["300x100", "600x200", "1500x500", "mobile", "mobile_retina", "web", "web_retina", "ipad", "ipad_retina", "orig"].into_iter().map(|name| json!({"name":name,"url":if name == "orig" {value.trim_end_matches('/').to_owned()} else {format!("{}/{name}",value.trim_end_matches('/'))}})).collect()
+    let base = value.trim_end_matches('/');
+    [
+        "300x100",
+        "600x200",
+        "1500x500",
+        "mobile",
+        "mobile_retina",
+        "web",
+        "web_retina",
+        "ipad",
+        "ipad_retina",
+        "orig",
+    ]
+    .into_iter()
+    .map(|name| Sized {
+        name,
+        url: if name == "orig" {
+            base.to_owned()
+        } else {
+            format!("{base}/{name}")
+        },
+    })
+    .collect()
 }
-pub fn account(user: &Value, search: bool) -> Result<Value> {
-    let id = string(&user["rest_id"]);
-    if id.is_empty() || user["__typename"] == "UserUnavailable" {
+
+/// Reads the account of a user lookup's response.
+pub fn profile(body: &Value) -> Result<Account> {
+    account(&read::<x::UserBody>(body).data.user.result, false)
+}
+
+/// The account id a user lookup's response is about, or `""`.
+pub fn profile_id(body: &Value) -> String {
+    read::<x::UserBody>(body).data.user.result.rest_id.0.clone()
+}
+
+/// Reads an account. `search` leaves `followers` out when X sends no number,
+/// as in account search results.
+fn account(user: &x::User, search: bool) -> Result<Account> {
+    if user.rest_id.is_empty() || user.__typename == "UserUnavailable" {
         return Err(ExtractError::new(
             ErrorKind::UserNotFound,
             "Account is unavailable",
         ));
     }
-    let legacy = &user["legacy"];
-    let core = &user["core"];
-    let avatar = avatar_url(prefer(
-        &user["avatar"]["image_url"],
-        &legacy["profile_image_url_https"],
-    ));
-    let banner = string(&legacy["profile_banner_url"]);
-    let mut output = json!({
-        "id":id,"username":prefer(&core["screen_name"], &legacy["screen_name"]),"name":prefer(&core["name"],&legacy["name"]),
-        "bio":string(&legacy["description"]),"avatar":avatar,"avatar_variants":avatar_variants(&avatar),
-        "banner":banner,"banner_variants":banner_variants(banner),"location":prefer(&user["location"]["location"], &legacy["location"]),
-        "url":prefer(&legacy["entities"]["url"]["urls"][0]["expanded_url"],&legacy["url"]),
-        "created_at":prefer(&core["created_at"],&legacy["created_at"]),
-        "followers":number(&legacy["followers_count"]),"following":number(&legacy["friends_count"]),"tweets":number(&legacy["statuses_count"]),
-        "media_count":number(&legacy["media_count"]),"listed":number(&legacy["listed_count"]),"favourites_count":number(&legacy["favourites_count"]),
-        "protected":boolean(&user["privacy"]["protected"]) || boolean(&legacy["protected"]),
-        "verified":boolean(&user["verification"]["verified"]) || boolean(&legacy["verified"]),"blue_verified":boolean(&user["is_blue_verified"]),
-        "identity_verified":boolean(&user["verification_info"]["is_identity_verified"]),"business_account":user["business_account"].as_object().is_some_and(|v| !v.is_empty()),
-        "profile_image_shape":string(&user["profile_image_shape"]),"highlights_count":number(&user["highlights_info"]["highlighted_tweets"]),
-        "can_dm":boolean(&user["dm_permissions"]["can_dm"]),"can_media_tag":boolean(&user["media_permissions"]["can_media_tag"])
-    });
-    if search && legacy["followers_count"].as_u64().is_none() {
-        output.as_object_mut().unwrap().remove("followers");
-    }
-    Ok(output)
+    let legacy = &user.legacy;
+    let core = &user.core;
+    let avatar = avatar_url(user.avatar.image_url.or(&legacy.profile_image_url_https));
+    let banner = legacy.profile_banner_url.as_str();
+    let website = legacy
+        .entities
+        .url
+        .urls
+        .first()
+        .map(|url| &url.expanded_url)
+        .cloned()
+        .unwrap_or_default();
+    Ok(Account {
+        id: user.rest_id.0.clone(),
+        username: core.screen_name.or(&legacy.screen_name).into(),
+        name: core.name.or(&legacy.name).into(),
+        bio: legacy.description.0.clone(),
+        avatar_variants: avatar_variants(&avatar),
+        avatar,
+        banner: banner.into(),
+        banner_variants: banner_variants(banner),
+        location: user.location.location.or(&legacy.location).into(),
+        url: website.or(&legacy.url).into(),
+        created_at: core.created_at.or(&legacy.created_at).into(),
+        followers: (!search || legacy.followers_count.numeric)
+            .then_some(legacy.followers_count.value),
+        following: legacy.friends_count.value,
+        tweets: legacy.statuses_count.value,
+        media_count: legacy.media_count.value,
+        listed: legacy.listed_count.value,
+        favourites_count: legacy.favourites_count.value,
+        protected: user.privacy.protected.0 || legacy.protected.0,
+        verified: user.verification.verified.0 || legacy.verified.0,
+        blue_verified: user.is_blue_verified.0,
+        identity_verified: user.verification_info.is_identity_verified.0,
+        business_account: user.business_account.0,
+        profile_image_shape: user.profile_image_shape.0.clone(),
+        highlights_count: user.highlights_info.highlighted_tweets.value,
+        can_dm: user.dm_permissions.can_dm.0,
+        can_media_tag: user.media_permissions.can_media_tag.0,
+    })
 }
-fn mini_user(user: &Value) -> Value {
-    let avatar = avatar_url(prefer(
-        &user["avatar"]["image_url"],
-        &user["legacy"]["profile_image_url_https"],
-    ));
-    json!({"user_id":string(&user["rest_id"]),"username":prefer(&user["core"]["screen_name"],&user["legacy"]["screen_name"]),
-        "name":prefer(&user["core"]["name"],&user["legacy"]["name"]),"avatar":avatar,"avatar_variants":avatar_variants(&avatar),
-        "verified":boolean(&user["verification"]["verified"]) || boolean(&user["legacy"]["verified"]),"blue_verified":boolean(&user["is_blue_verified"])})
+
+fn author(user: &x::User) -> Author {
+    let avatar = avatar_url(
+        user.avatar
+            .image_url
+            .or(&user.legacy.profile_image_url_https),
+    );
+    Author {
+        user_id: user.rest_id.0.clone(),
+        username: user.core.screen_name.or(&user.legacy.screen_name).into(),
+        name: user.core.name.or(&user.legacy.name).into(),
+        avatar_variants: avatar_variants(&avatar),
+        avatar,
+        verified: user.verification.verified.0 || user.legacy.verified.0,
+        blue_verified: user.is_blue_verified.0,
+    }
 }
 
 pub fn sized_photo(value: &str, size: &str) -> String {
@@ -152,10 +330,9 @@ fn resolution(value: &str) -> &str {
         })
         .unwrap_or_default()
 }
-fn media(raw: &Value) -> Value {
-    let image = string(&raw["media_url_https"]);
-    let sizes = raw["sizes"].as_object().into_iter().flatten().map(|(name, size)| (name.clone(), json!({"w":number(&size["w"]),"h":number(&size["h"]),"resize":string(&size["resize"]),"url":sized_photo(image,name)}))).collect::<serde_json::Map<_,_>>();
-    let thumbs: Vec<_> = if image.is_empty() {
+fn media(raw: &x::Media) -> Media {
+    let image = raw.media_url_https.as_str();
+    let thumbs = if image.is_empty() {
         vec![]
     } else {
         [
@@ -168,19 +345,58 @@ fn media(raw: &Value) -> Value {
             "orig",
         ]
         .into_iter()
-        .map(|name| json!({"name":name,"url":sized_photo(image,name)}))
+        .map(|name| Sized {
+            name,
+            url: sized_photo(image, name),
+        })
         .collect()
     };
-    let variants: Vec<_> = raw["video_info"]["variants"].as_array().into_iter().flatten().map(|variant| {
-        let url = video_url(string(&variant["url"]));
-        json!({"url":url,"content_type":string(&variant["content_type"]),"bitrate":number(&variant["bitrate"]),"resolution":resolution(&url)})
-    }).collect();
-    json!({"type":string(&raw["type"]),"media_id":string(&raw["id_str"]),"media_key":string(&raw["media_key"]),"thumbnail":image,
-        "expanded_url":string(&raw["expanded_url"]),"display_url":string(&raw["display_url"]),"availability":string(&raw["ext_media_availability"]["status"]),
-        "monetizable":boolean(&raw["additional_media_info"]["monetizable"]),"width":number(&raw["original_info"]["width"]),"height":number(&raw["original_info"]["height"]),
-        "alt_text":string(&raw["ext_alt_text"]),"sizes":sizes,"thumbs":thumbs,"variants":variants,
-        "aspect_ratio":raw["video_info"]["aspect_ratio"].as_array().cloned().unwrap_or_default(),"duration_ms":number(&raw["video_info"]["duration_millis"])})
+    let video = &raw.video_info;
+    Media {
+        r#type: raw.r#type.0.clone(),
+        media_id: raw.id_str.0.clone(),
+        media_key: raw.media_key.0.clone(),
+        thumbnail: image.into(),
+        expanded_url: raw.expanded_url.0.clone(),
+        display_url: raw.display_url.0.clone(),
+        availability: raw.ext_media_availability.status.0.clone(),
+        monetizable: raw.additional_media_info.monetizable.0,
+        width: raw.original_info.width.value,
+        height: raw.original_info.height.value,
+        alt_text: raw.ext_alt_text.0.clone(),
+        sizes: raw
+            .sizes
+            .0
+            .iter()
+            .map(|(name, size)| {
+                let size = Size {
+                    w: size.w.value,
+                    h: size.h.value,
+                    resize: size.resize.0.clone(),
+                    url: sized_photo(image, name),
+                };
+                (name.clone(), size)
+            })
+            .collect(),
+        thumbs,
+        variants: video
+            .variants
+            .iter()
+            .map(|variant| {
+                let url = video_url(variant.url.as_str());
+                Variant {
+                    resolution: resolution(&url).into(),
+                    url,
+                    content_type: variant.content_type.0.clone(),
+                    bitrate: variant.bitrate.value,
+                }
+            })
+            .collect(),
+        aspect_ratio: video.aspect_ratio.0.clone(),
+        duration_ms: video.duration_millis.value,
+    }
 }
+
 fn strip_html(value: &str) -> String {
     let mut inside = false;
     value
@@ -198,98 +414,132 @@ fn strip_html(value: &str) -> String {
         })
         .collect()
 }
-fn unwrap_tweet(raw: &Value) -> &Value {
-    if raw["__typename"] == "TweetWithVisibilityResults" {
-        &raw["tweet"]
+/// The post itself when X wraps it with visibility results.
+fn unwrap_tweet(raw: &x::Tweet) -> Option<&x::Tweet> {
+    if raw.__typename == "TweetWithVisibilityResults" {
+        raw.tweet.get()
     } else {
-        raw
+        Some(raw)
     }
 }
-fn tweet(raw: &Value) -> Option<Value> {
-    let raw = unwrap_tweet(raw);
-    let legacy = &raw["legacy"];
-    let id = prefer(&legacy["id_str"], &raw["rest_id"]);
+
+fn tweet(raw: &x::Tweet) -> Option<Tweet> {
+    let raw = unwrap_tweet(raw)?;
+    let legacy = &raw.legacy;
+    let id = legacy.id_str.or(&raw.rest_id);
     if id.is_empty() {
         return None;
     }
-    let author = mini_user(&raw["core"]["user_results"]["result"]);
-    let username = string(&author["username"]);
-    let medias = legacy["extended_entities"]["media"]
-        .as_array()
-        .filter(|v| !v.is_empty())
-        .or_else(|| legacy["entities"]["media"].as_array());
-    let media: Vec<_> = medias.into_iter().flatten().map(media).collect();
-    let hashtags: Vec<_> = legacy["entities"]["hashtags"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .map(|v| string(&v["text"]))
-        .collect();
-    let mentions: Vec<_> = legacy["entities"]["user_mentions"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .map(|v| string(&v["screen_name"]))
-        .collect();
-    let source = strip_html(prefer(&raw["source"], &legacy["source"]));
-    let editable_until = string(&raw["edit_control"]["editable_until_msecs"])
+    let author = author(&raw.core.user_results.result);
+    let medias = if legacy.extended_entities.media.is_empty() {
+        &legacy.entities.media
+    } else {
+        &legacy.extended_entities.media
+    };
+    let editable_until = raw
+        .edit_control
+        .editable_until_msecs
+        .as_str()
         .parse::<i64>()
         .ok()
         .and_then(chrono::DateTime::from_timestamp_millis)
-        .map(|d| d.to_rfc3339_opts(chrono::SecondsFormat::Secs, true))
+        .map(|date| date.to_rfc3339_opts(chrono::SecondsFormat::Secs, true))
         .unwrap_or_default();
-    Some(
-        json!({"tweet_id":id,"url":format!("https://x.com/{}/status/{id}",if username.is_empty() {"i"} else {username}),
-        "text":prefer(&raw["note_tweet"]["note_tweet_results"]["result"]["text"],&legacy["full_text"]),"lang":string(&legacy["lang"]),
-        "created_at":string(&legacy["created_at"]),"source":source,"sensitive":boolean(&legacy["possibly_sensitive"]),
-        "is_repost":false,"is_reply":!string(&legacy["in_reply_to_status_id_str"]).is_empty(),"is_quote":boolean(&legacy["is_quote_status"]),
-        "conversation_id":string(&legacy["conversation_id_str"]),"is_translatable":boolean(&raw["is_translatable"]),
-        "edits_remaining":number(&raw["edit_control"]["edits_remaining"]),"editable_until":editable_until,"author":author,
-        "stats":{"likes":number(&legacy["favorite_count"]),"retweets":number(&legacy["retweet_count"]),"replies":number(&legacy["reply_count"]),
-            "quotes":number(&legacy["quote_count"]),"bookmarks":number(&legacy["bookmark_count"]),"views":number(&raw["views"]["count"])},
-        "media":media,"hashtags":hashtags,"mentions":mentions}),
-    )
+    Some(Tweet {
+        tweet_id: id.into(),
+        url: format!(
+            "https://x.com/{}/status/{id}",
+            if author.username.is_empty() {
+                "i"
+            } else {
+                &author.username
+            }
+        ),
+        text: raw
+            .note_tweet
+            .note_tweet_results
+            .result
+            .text
+            .or(&legacy.full_text)
+            .into(),
+        lang: legacy.lang.0.clone(),
+        created_at: legacy.created_at.0.clone(),
+        source: strip_html(raw.source.or(&legacy.source)),
+        sensitive: legacy.possibly_sensitive.0,
+        is_repost: false,
+        reposted_by: None,
+        is_reply: !legacy.in_reply_to_status_id_str.is_empty(),
+        is_quote: legacy.is_quote_status.0,
+        conversation_id: legacy.conversation_id_str.0.clone(),
+        is_translatable: raw.is_translatable.0,
+        edits_remaining: raw.edit_control.edits_remaining.value,
+        editable_until,
+        author,
+        stats: Stats {
+            likes: legacy.favorite_count.value,
+            retweets: legacy.retweet_count.value,
+            replies: legacy.reply_count.value,
+            quotes: legacy.quote_count.value,
+            bookmarks: legacy.bookmark_count.value,
+            views: raw.views.count.value,
+        },
+        media: medias.iter().map(media).collect(),
+        hashtags: legacy
+            .entities
+            .hashtags
+            .iter()
+            .map(|tag| tag.text.0.clone())
+            .collect(),
+        mentions: legacy
+            .entities
+            .user_mentions
+            .iter()
+            .map(|mention| mention.screen_name.0.clone())
+            .collect(),
+    })
 }
-fn item_tweet(item: &Value) -> Option<Value> {
-    if item["itemType"] != "TimelineTweet" {
+
+/// A post entry. A repost becomes its original post, marked as reposted.
+fn item_tweet(item: &x::ItemContent) -> Option<Tweet> {
+    if item.item_type != "TimelineTweet" {
         return None;
     }
-    let raw = unwrap_tweet(&item["tweet_results"]["result"]);
+    let raw = unwrap_tweet(item.tweet_results.result.get()?)?;
     let mut result = tweet(raw)?;
-    if let Some(mut original) = tweet(&raw["legacy"]["retweeted_status_result"]["result"]) {
-        original["is_repost"] = true.into();
-        original["reposted_by"] = result["author"].clone();
+    if let Some(mut original) = raw
+        .legacy
+        .retweeted_status_result
+        .result
+        .get()
+        .and_then(tweet)
+    {
+        original.is_repost = true;
+        original.reposted_by = Some(result.author);
         result = original;
     }
     Some(result)
 }
-fn module_tweet(item: &Value) -> Option<Value> {
-    item_tweet(&item["content"]["itemContent"]).or_else(|| item_tweet(&item["item"]["itemContent"]))
+
+fn module_tweet(item: &x::ModuleItem) -> Option<Tweet> {
+    item_tweet(&item.content.item_content).or_else(|| item_tweet(&item.item.item_content))
 }
-fn entries(content: &Value, output: &mut Vec<Value>, cursor: &mut String) {
-    if !content["promotedMetadata"].is_null() {
+
+fn entries(content: &x::Content, output: &mut Vec<Tweet>, cursor: &mut String) {
+    if content.promoted_metadata.0 {
         return;
     }
-    match string(&content["entryType"]) {
-        "TimelineTimelineItem" => {
-            if let Some(tweet) = item_tweet(&content["itemContent"]) {
-                output.push(tweet);
-            }
-        }
-        "TimelineTimelineModule" => {
-            for item in content["items"].as_array().into_iter().flatten() {
-                if let Some(tweet) = module_tweet(item) {
-                    output.push(tweet);
-                }
-            }
-        }
-        "TimelineTimelineCursor" if content["cursorType"] == "Bottom" => {
-            *cursor = string(&content["value"]).into()
+    match content.entry_type.as_str() {
+        "TimelineTimelineItem" => output.extend(item_tweet(&content.item_content)),
+        "TimelineTimelineModule" => output.extend(content.items.iter().filter_map(module_tweet)),
+        "TimelineTimelineCursor" if content.cursor_type == "Bottom" => {
+            *cursor = content.value.0.clone()
         }
         _ => {}
     }
 }
-pub fn timeline(body: &Value) -> Result<(Vec<Value>, String, bool)> {
+
+/// Reads a page of posts, its bottom cursor, and whether there may be more.
+pub fn timeline(body: &Value) -> Result<(Vec<Tweet>, String, bool)> {
     let instructions = [
         "/data/user/result/timeline/timeline/instructions",
         "/data/user/result/timeline_v2/timeline/instructions",
@@ -297,46 +547,46 @@ pub fn timeline(body: &Value) -> Result<(Vec<Value>, String, bool)> {
         "/data/search_by_raw_query/search_timeline/timeline/instructions",
     ]
     .into_iter()
-    .find_map(|path| body.pointer(path).and_then(Value::as_array))
+    .find_map(|path| body.pointer(path).filter(|value| value.is_array()))
     .ok_or_else(|| ExtractError::other("Timeline is missing or inaccessible"))?;
+    let instructions =
+        super::loose::List::<x::Instruction>::deserialize(instructions).unwrap_or_default();
     let mut output = Vec::new();
     let mut cursor = String::new();
-    for instruction in instructions {
-        match string(&instruction["type"]) {
+    for instruction in instructions.iter() {
+        match instruction.r#type.as_str() {
             "TimelineAddEntries" => {
-                for entry in instruction["entries"].as_array().into_iter().flatten() {
-                    entries(&entry["content"], &mut output, &mut cursor);
+                for entry in instruction.entries.iter() {
+                    entries(&entry.content, &mut output, &mut cursor);
                 }
             }
-            "TimelinePinEntry" => {
-                entries(&instruction["entry"]["content"], &mut output, &mut cursor)
+            "TimelinePinEntry" | "TimelineReplaceEntry" => {
+                entries(&instruction.entry.content, &mut output, &mut cursor)
             }
             "TimelineAddToModule" => {
-                for item in instruction["moduleItems"].as_array().into_iter().flatten() {
-                    if let Some(tweet) = module_tweet(item) {
-                        output.push(tweet);
-                    }
-                }
-            }
-            "TimelineReplaceEntry" => {
-                entries(&instruction["entry"]["content"], &mut output, &mut cursor)
+                output.extend(instruction.module_items.iter().filter_map(module_tweet))
             }
             _ => {}
         }
     }
     let mut seen = HashSet::new();
-    output.retain(|tweet| seen.insert(string(&tweet["tweet_id"]).to_owned()));
+    output.retain(|tweet| seen.insert(tweet.tweet_id.clone()));
     let has_more = !cursor.is_empty() && !output.is_empty();
     Ok((output, cursor, has_more))
 }
-pub fn search_accounts(body: &Value) -> Result<(Vec<Value>, String)> {
+
+/// Reads a page of account search results and its bottom cursor.
+///
+/// X nests the results at varying depths, so this walks the JSON for every
+/// `user_results`, skipping posts and ads, and reads each as an account.
+pub fn search_accounts(body: &Value) -> Result<(Vec<Account>, String)> {
     let instructions = body
         .pointer("/data/search_by_raw_query/search_timeline/timeline/instructions")
         .and_then(Value::as_array)
         .ok_or_else(|| ExtractError::other("Account search timeline is missing or inaccessible"))?;
     fn walk(
         node: &Value,
-        output: &mut Vec<Value>,
+        output: &mut Vec<Account>,
         seen: &mut HashSet<String>,
         cursor: &mut String,
     ) {
@@ -354,9 +604,9 @@ pub fn search_accounts(body: &Value) -> Result<(Vec<Value>, String)> {
                     *cursor = string(&node["value"]).into();
                 }
                 if let Some(user) = object.get("user_results") {
-                    if let Ok(account) = account(&user["result"], true)
-                        && !string(&account["username"]).is_empty()
-                        && seen.insert(string(&account["id"]).into())
+                    if let Ok(account) = account(&read::<x::User>(&user["result"]), true)
+                        && !account.username.is_empty()
+                        && seen.insert(account.id.clone())
                     {
                         output.push(account);
                     }
@@ -374,4 +624,17 @@ pub fn search_accounts(body: &Value) -> Result<(Vec<Value>, String)> {
         walk(instruction, &mut output, &mut seen, &mut cursor);
     }
     Ok((output, cursor))
+}
+
+#[cfg(test)]
+pub(super) mod tests {
+    use super::*;
+
+    pub fn user(value: &Value) -> x::User {
+        read(value)
+    }
+
+    pub fn account(user: &x::User, search: bool) -> Result<Account> {
+        super::account(user, search)
+    }
 }

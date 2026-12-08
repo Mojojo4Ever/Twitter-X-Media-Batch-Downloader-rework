@@ -1,0 +1,61 @@
+{
+  "auth_code_89": {
+    "kind": "AuthInvalid",
+    "message": "Invalid or expired token."
+  },
+  "auth_code_as_text": {
+    "kind": "Other",
+    "message": "Bad token"
+  },
+  "auth_message": {
+    "kind": "AuthInvalid",
+    "message": "Could not authenticate you."
+  },
+  "empty": null,
+  "first_known_wins": {
+    "kind": "RateLimited",
+    "message": "Rate limit exceeded"
+  },
+  "locked": {
+    "kind": "AccountLocked",
+    "message": "To protect our users from spam, your account is temporarily locked."
+  },
+  "locked_code": {
+    "kind": "AccountLocked",
+    "message": "x"
+  },
+  "long": {
+    "kind": "Other",
+    "message": "0123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789"
+  },
+  "missing": null,
+  "no_message": {
+    "kind": "Other",
+    "message": ""
+  },
+  "not_an_array": null,
+  "not_objects": {
+    "kind": "Other",
+    "message": ""
+  },
+  "rate_limited": {
+    "kind": "RateLimited",
+    "message": "Rate limit exceeded"
+  },
+  "server_source": {
+    "kind": "ServerTransient",
+    "message": "Internal"
+  },
+  "suspended": {
+    "kind": "UserSuspended",
+    "message": "User has been suspended."
+  },
+  "timeout": {
+    "kind": "ServerTransient",
+    "message": "Timeout: Unspecified"
+  },
+  "unknown": {
+    "kind": "Other",
+    "message": "Something odd"
+  }
+}

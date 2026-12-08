@@ -7,12 +7,16 @@
 
 mod error;
 mod extract;
+#[cfg(test)]
+mod golden;
+mod loose;
 mod operations;
 mod parse;
 pub(crate) mod pool;
 mod session;
 mod sessions;
 mod signer;
+mod x;
 
 pub use error::{ErrorKind, ExtractError, Result};
 

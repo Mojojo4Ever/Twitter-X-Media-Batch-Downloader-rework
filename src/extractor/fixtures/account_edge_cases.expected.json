@@ -1,0 +1,259 @@
+{
+  "legacy_only/profile": {
+    "ok": {
+      "avatar": "https://pbs.twimg.com/profile_images/1/abc.jpeg",
+      "avatar_variants": [
+        {
+          "name": "mini",
+          "url": "https://pbs.twimg.com/profile_images/1/abc_mini.jpeg"
+        },
+        {
+          "name": "normal",
+          "url": "https://pbs.twimg.com/profile_images/1/abc_normal.jpeg"
+        },
+        {
+          "name": "bigger",
+          "url": "https://pbs.twimg.com/profile_images/1/abc_bigger.jpeg"
+        },
+        {
+          "name": "200x200",
+          "url": "https://pbs.twimg.com/profile_images/1/abc_200x200.jpeg"
+        },
+        {
+          "name": "400x400",
+          "url": "https://pbs.twimg.com/profile_images/1/abc_400x400.jpeg"
+        },
+        {
+          "name": "orig",
+          "url": "https://pbs.twimg.com/profile_images/1/abc.jpeg"
+        }
+      ],
+      "banner": "",
+      "banner_variants": [],
+      "bio": "",
+      "blue_verified": false,
+      "business_account": false,
+      "can_dm": false,
+      "can_media_tag": false,
+      "created_at": "Mon Jan 01 00:00:00 +0000 2018",
+      "favourites_count": 0,
+      "followers": 77,
+      "following": 0,
+      "highlights_count": 4,
+      "id": "42",
+      "identity_verified": false,
+      "listed": 0,
+      "location": "Somewhere",
+      "media_count": 0,
+      "name": "Only Legacy",
+      "profile_image_shape": "",
+      "protected": true,
+      "tweets": 0,
+      "url": "https://example.com",
+      "username": "legacy_only",
+      "verified": false
+    }
+  },
+  "legacy_only/search": {
+    "ok": {
+      "avatar": "https://pbs.twimg.com/profile_images/1/abc.jpeg",
+      "avatar_variants": [
+        {
+          "name": "mini",
+          "url": "https://pbs.twimg.com/profile_images/1/abc_mini.jpeg"
+        },
+        {
+          "name": "normal",
+          "url": "https://pbs.twimg.com/profile_images/1/abc_normal.jpeg"
+        },
+        {
+          "name": "bigger",
+          "url": "https://pbs.twimg.com/profile_images/1/abc_bigger.jpeg"
+        },
+        {
+          "name": "200x200",
+          "url": "https://pbs.twimg.com/profile_images/1/abc_200x200.jpeg"
+        },
+        {
+          "name": "400x400",
+          "url": "https://pbs.twimg.com/profile_images/1/abc_400x400.jpeg"
+        },
+        {
+          "name": "orig",
+          "url": "https://pbs.twimg.com/profile_images/1/abc.jpeg"
+        }
+      ],
+      "banner": "",
+      "banner_variants": [],
+      "bio": "",
+      "blue_verified": false,
+      "business_account": false,
+      "can_dm": false,
+      "can_media_tag": false,
+      "created_at": "Mon Jan 01 00:00:00 +0000 2018",
+      "favourites_count": 0,
+      "following": 0,
+      "highlights_count": 4,
+      "id": "42",
+      "identity_verified": false,
+      "listed": 0,
+      "location": "Somewhere",
+      "media_count": 0,
+      "name": "Only Legacy",
+      "profile_image_shape": "",
+      "protected": true,
+      "tweets": 0,
+      "url": "https://example.com",
+      "username": "legacy_only",
+      "verified": false
+    }
+  },
+  "no_id/profile": {
+    "error": {
+      "kind": "UserNotFound",
+      "message": "Account is unavailable"
+    }
+  },
+  "no_id/search": {
+    "error": {
+      "kind": "UserNotFound",
+      "message": "Account is unavailable"
+    }
+  },
+  "null": {
+    "error": {
+      "kind": "UserNotFound",
+      "message": "Account is unavailable"
+    }
+  },
+  "search_without_followers/profile": {
+    "ok": {
+      "avatar": "",
+      "avatar_variants": [],
+      "banner": "",
+      "banner_variants": [],
+      "bio": "",
+      "blue_verified": false,
+      "business_account": false,
+      "can_dm": false,
+      "can_media_tag": false,
+      "created_at": "",
+      "favourites_count": 0,
+      "followers": 0,
+      "following": 10,
+      "highlights_count": 0,
+      "id": "44",
+      "identity_verified": false,
+      "listed": 0,
+      "location": "",
+      "media_count": 0,
+      "name": "Searched",
+      "profile_image_shape": "",
+      "protected": false,
+      "tweets": 0,
+      "url": "",
+      "username": "searched",
+      "verified": false
+    }
+  },
+  "search_without_followers/search": {
+    "ok": {
+      "avatar": "",
+      "avatar_variants": [],
+      "banner": "",
+      "banner_variants": [],
+      "bio": "",
+      "blue_verified": false,
+      "business_account": false,
+      "can_dm": false,
+      "can_media_tag": false,
+      "created_at": "",
+      "favourites_count": 0,
+      "following": 10,
+      "highlights_count": 0,
+      "id": "44",
+      "identity_verified": false,
+      "listed": 0,
+      "location": "",
+      "media_count": 0,
+      "name": "Searched",
+      "profile_image_shape": "",
+      "protected": false,
+      "tweets": 0,
+      "url": "",
+      "username": "searched",
+      "verified": false
+    }
+  },
+  "unavailable/profile": {
+    "error": {
+      "kind": "UserNotFound",
+      "message": "Account is unavailable"
+    }
+  },
+  "unavailable/search": {
+    "error": {
+      "kind": "UserNotFound",
+      "message": "Account is unavailable"
+    }
+  },
+  "wrong_types/profile": {
+    "ok": {
+      "avatar": "noextension",
+      "avatar_variants": [],
+      "banner": "",
+      "banner_variants": [],
+      "bio": "",
+      "blue_verified": false,
+      "business_account": false,
+      "can_dm": false,
+      "can_media_tag": false,
+      "created_at": "",
+      "favourites_count": 0,
+      "followers": 0,
+      "following": 0,
+      "highlights_count": 0,
+      "id": "43",
+      "identity_verified": false,
+      "listed": 0,
+      "location": "",
+      "media_count": 0,
+      "name": "",
+      "profile_image_shape": "",
+      "protected": false,
+      "tweets": 0,
+      "url": "",
+      "username": "",
+      "verified": false
+    }
+  },
+  "wrong_types/search": {
+    "ok": {
+      "avatar": "noextension",
+      "avatar_variants": [],
+      "banner": "",
+      "banner_variants": [],
+      "bio": "",
+      "blue_verified": false,
+      "business_account": false,
+      "can_dm": false,
+      "can_media_tag": false,
+      "created_at": "",
+      "favourites_count": 0,
+      "following": 0,
+      "highlights_count": 0,
+      "id": "43",
+      "identity_verified": false,
+      "listed": 0,
+      "location": "",
+      "media_count": 0,
+      "name": "",
+      "profile_image_shape": "",
+      "protected": false,
+      "tweets": 0,
+      "url": "",
+      "username": "",
+      "verified": false
+    }
+  }
+}
