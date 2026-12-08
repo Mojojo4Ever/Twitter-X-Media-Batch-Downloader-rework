@@ -278,7 +278,7 @@ fn render_home_navigation_review() {
                     app.set_is_busy(true);
                     app.set_is_extracting(true);
                     app.set_media_items(Default::default());
-                    app.set_status("Running xtractor · page 1…".into());
+                    app.set_status("Fetching page 1…".into());
                     h.run_steps(4);
                     h.render()
                         .unwrap()
@@ -308,7 +308,7 @@ fn account_profile_is_visible_before_the_first_media_and_keeps_its_banner_space(
     app.set_media_items(Default::default());
     app.set_is_busy(true);
     app.set_is_extracting(true);
-    app.set_status("Running xtractor · page 2…".into());
+    app.set_status("Fetching page 2…".into());
     app.set_account_profile(crate::AccountProfile {
         available: true,
         username: "early_account".into(),
@@ -843,7 +843,7 @@ fn render_batch_page_review() {
                         row.status = "Fetching".into();
                         row.media_count = 1117;
                         rows.set_row_data(1, row);
-                        app.set_status("Running xtractor · page 12…".into());
+                        app.set_status("Fetching page 12…".into());
                         app.set_batch_running(true);
                         app.set_is_busy(true);
                         app.set_is_extracting(true);

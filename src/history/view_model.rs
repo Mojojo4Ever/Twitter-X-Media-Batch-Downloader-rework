@@ -217,7 +217,7 @@ pub fn register(
             return;
         }
         let Some(paths) = rfd::FileDialog::new()
-            .add_filter("History / xtractor JSON", &["json"])
+            .add_filter("History / fetch JSON", &["json"])
             .pick_files()
         else {
             return;

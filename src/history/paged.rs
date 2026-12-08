@@ -708,7 +708,7 @@ mod tests {
         let connection = Connection::open(&path).unwrap();
         crate::history::db::initialize_database(&connection).unwrap();
         // Older media pages kept only the repost flag; replies and quotes live
-        // in the saved xtractor response.
+        // in the saved fetch response.
         let media = (0..150)
             .map(|index| MediaCandidate {
                 media_index: index,

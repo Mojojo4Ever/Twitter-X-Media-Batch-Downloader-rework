@@ -1,6 +1,8 @@
 use crate::AppWindow;
 use crate::AuthTokenItem;
 use crate::download::engine::AppSettings;
+use crate::extractor::ErrorKind;
+use crate::fetch::error::FetchError;
 use serde::{Deserialize, Serialize};
 use std::sync::{
     Arc, Mutex, OnceLock,
@@ -369,30 +371,21 @@ pub(crate) fn register_with_services(
     refresh(app);
 }
 
-fn verdict(error: &str) -> &'static str {
-    let kind = error
-        .split_once("XTRACTOR_ERROR_JSON:")
-        .and_then(|(_, body)| serde_json::from_str::<serde_json::Value>(body.lines().next()?).ok())
-        .and_then(|v| v["kind"].as_str().map(str::to_owned))
-        .unwrap_or_default();
-    let message = error.to_ascii_lowercase();
-    if matches!(
-        kind.as_str(),
-        "auth_invalid" | "account_locked" | "user_suspended"
-    ) || message.contains("could not authenticate")
-        || message.contains("invalid or expired")
-    {
-        "invalid"
-    } else if matches!(
-        kind.as_str(),
-        "rate_limited" | "network" | "server_transient" | "ip_blocked"
-    ) || message.contains("timeout")
-        || message.contains("rate limit")
-        || message.contains("connection")
-    {
-        "retryable"
-    } else {
-        "unknown"
+/// How a failed check reflects on the token: "invalid", "retryable" or "unknown".
+fn verdict(error: &FetchError) -> &'static str {
+    match error {
+        FetchError::X(error) => match error.kind {
+            ErrorKind::AuthInvalid | ErrorKind::AccountLocked | ErrorKind::UserSuspended => {
+                "invalid"
+            }
+            ErrorKind::RateLimited
+            | ErrorKind::Network
+            | ErrorKind::ServerTransient
+            | ErrorKind::IpBlocked => "retryable",
+            _ => "unknown",
+        },
+        FetchError::TimedOut { .. } => "retryable",
+        FetchError::Cancelled | FetchError::Local(_) => "unknown",
     }
 }
 async fn check(token: &str) -> Validation {
@@ -421,7 +414,7 @@ async fn check(token: &str) -> Validation {
     };
     let cancel = Arc::new(AtomicBool::new(false));
     let operation =
-        async { crate::download::engine::run_xtractor_page(&options, 1, "", cancel.clone()).await };
+        async { crate::download::engine::fetch_page(&options, 1, "", cancel.clone()).await };
     match tokio::time::timeout(std::time::Duration::from_secs(45), operation).await {
         Ok(Ok(data)) => {
             result.status = "valid".into();
@@ -432,9 +425,9 @@ async fn check(token: &str) -> Validation {
         }
         Ok(Err(error)) => {
             result.status = verdict(&error).into();
+            let message = error.to_string().to_ascii_lowercase();
             if result.status == "unknown"
-                && (error.to_ascii_lowercase().contains("instruction")
-                    || error.to_ascii_lowercase().contains("timeline"))
+                && (message.contains("instruction") || message.contains("timeline"))
                 && let Some(username) = html_confirmation(token).await
             {
                 result.status = "valid".into();
@@ -518,7 +511,7 @@ mod tests {
         assert!(!positive.username.is_empty());
         let negative = check(&"0".repeat(40)).await;
         assert_eq!(negative.status, "invalid");
-        crate::updates::worker::shutdown().await;
+        crate::extractor::pool::shutdown().await;
     }
     #[test]
     fn history_keeps_ten_unique_previous_tokens_and_restores_checked_metadata() {
@@ -586,18 +579,17 @@ mod tests {
     }
     #[test]
     fn temporary_failures_are_not_invalid_tokens() {
+        use crate::extractor::ExtractError;
+        let x = |kind| FetchError::X(ExtractError::new(kind, "fixture"));
+        assert_eq!(verdict(&x(ErrorKind::RateLimited)), "retryable");
+        assert_eq!(verdict(&x(ErrorKind::AuthInvalid)), "invalid");
+        assert_eq!(verdict(&x(ErrorKind::AccountLocked)), "invalid");
+        assert_eq!(verdict(&x(ErrorKind::IpBlocked)), "retryable");
+        assert_eq!(verdict(&FetchError::TimedOut { seconds: 30 }), "retryable");
         assert_eq!(
-            verdict("XTRACTOR_ERROR_JSON:{\"kind\":\"rate_limited\"}"),
-            "retryable"
+            verdict(&x(ErrorKind::Other)),
+            "unknown",
+            "a missing timeline is confirmed through the web page instead"
         );
-        assert_eq!(
-            verdict("XTRACTOR_ERROR_JSON:{\"kind\":\"auth_invalid\"}"),
-            "invalid"
-        );
-        assert_eq!(
-            verdict("XTRACTOR_ERROR_JSON:{\"kind\":\"ip_blocked\"}"),
-            "retryable"
-        );
-        assert_eq!(verdict("parse timeline: instructions missing"), "unknown");
     }
 }

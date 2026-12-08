@@ -1,6 +1,8 @@
 use crate::AccountSearchItem;
 use crate::AppWindow;
 use crate::download::engine::{self as downloader, ExtractionOptions};
+use crate::extractor::ErrorKind;
+use crate::fetch::error::FetchError;
 use serde_json::Value;
 use std::{
     collections::HashSet,
@@ -17,9 +19,10 @@ fn query(value: &str) -> Result<String, String> {
     Ok(value.to_owned())
 }
 fn rows(data: &Value) -> Result<Vec<AccountSearchItem>, String> {
-    let accounts = data.get("accounts").and_then(Value::as_array).ok_or(
-        "Account search requires the updated xtractor. Rebuild and replace xtractor.exe first.",
-    )?;
+    let accounts = data
+        .get("accounts")
+        .and_then(Value::as_array)
+        .ok_or("X returned search results in an unexpected format.")?;
     let mut seen = HashSet::new();
     let mut rows = Vec::new();
     for account in accounts {
@@ -82,49 +85,44 @@ fn append_page(
     }
 }
 
-fn search_error(error: &str) -> String {
-    let details = error
-        .split_once("XTRACTOR_ERROR_JSON:")
-        .and_then(|(_, rest)| {
-            serde_json::from_str::<Value>(rest.lines().next().unwrap_or_default()).ok()
-        });
-    let kind = details
-        .as_ref()
-        .and_then(|data| data["kind"].as_str())
-        .unwrap_or_default();
-    let message = details
-        .as_ref()
-        .and_then(|data| data["message"].as_str())
-        .unwrap_or(error);
-    let lower = message.to_ascii_lowercase();
-    if kind == "rate_limited" {
-        let seconds = details
-            .as_ref()
-            .and_then(|data| data["retry_after_seconds"].as_u64())
-            .unwrap_or(0);
-        return if seconds > 0 {
-            format!("X search is rate limited. Try again in {seconds}s.")
-        } else {
-            "X search is rate limited. Please try again later.".into()
+/// What to tell the user when an account search page could not be fetched.
+fn search_error(error: &FetchError) -> String {
+    let FetchError::X(details) = error else {
+        return match error {
+            FetchError::Cancelled => "Account search cancelled.".into(),
+            FetchError::TimedOut { .. } => {
+                "Could not connect to X search. Check your connection or proxy and try again."
+                    .into()
+            }
+            other => other.to_string(),
         };
+    };
+    match details.kind {
+        ErrorKind::RateLimited => match details.retry_after_seconds {
+            Some(seconds) if seconds > 0 => {
+                format!("X search is rate limited. Try again in {seconds}s.")
+            }
+            _ => "X search is rate limited. Please try again later.".into(),
+        },
+        ErrorKind::AuthInvalid | ErrorKind::AccountLocked => {
+            "The X session is expired or locked. Save a valid auth_token in Settings.".into()
+        }
+        ErrorKind::Network => {
+            "Could not connect to X search. Check your connection or proxy and try again.".into()
+        }
+        _ if details.status_code == Some(404)
+            || details
+                .message
+                .to_ascii_lowercase()
+                .contains("search endpoint") =>
+        {
+            "X search is unavailable; X may have changed its search API.".into()
+        }
+        _ => {
+            "X could not complete account search. Please try again; details are in the session log."
+                .into()
+        }
     }
-    if kind == "auth_invalid" || kind == "account_locked" {
-        return "The X session is expired or locked. Save a valid auth_token in Settings.".into();
-    }
-    if lower.contains("http 404") || lower.contains("search endpoint") {
-        return "X search endpoint is unavailable. Update xtractor and try again.".into();
-    }
-    if kind == "network" || lower.contains("timed out") {
-        return "Could not connect to X search. Check your connection or proxy and try again."
-            .into();
-    }
-    if error == "Extraction cancelled." {
-        return "Account search cancelled.".into();
-    }
-    if details.is_some() {
-        return "X could not complete account search. Please try again; details are in the session log.".into();
-    }
-    error.to_owned()
 }
 
 pub fn register(app: &AppWindow) {
@@ -213,7 +211,7 @@ pub fn register(app: &AppWindow) {
                     cancel.clone(),
                     &mut options.auth_token.clone(),
                     false,
-                    |_| downloader::run_xtractor_page(&options, 20, &cursor, cancel.clone()),
+                    |_| downloader::fetch_page(&options, 20, &cursor, cancel.clone()),
                 )
                 .await
             }
@@ -255,10 +253,16 @@ pub fn register(app: &AppWindow) {
                             crate::platform::logging::warn(format!(
                                 "Account search failed: {error}"
                             ));
-                            app.set_account_search_error(search_error(&error));
+                            app.set_account_search_error(error);
                         }
                     },
-                    Err(error) => app.set_account_search_error(error),
+                    Err(error) => {
+                        crate::platform::logging::warn(format!(
+                            "Account search failed: {} ({error})",
+                            error.kind().map_or("local", ErrorKind::as_str)
+                        ));
+                        app.set_account_search_error(search_error(&error));
+                    }
                 }
             });
         });
@@ -312,19 +316,27 @@ mod tests {
         assert_eq!(result[3].followers, "42");
     }
     #[test]
-    fn search_errors_hide_internal_json_and_distinguish_endpoint_from_auth_and_rate_limit() {
-        let old = r#"XTRACTOR_ERROR_JSON:{"kind":"user_not_found","message":"user_not_found: http 404:","retry_after_seconds":888}
-error: user_not_found: http 404:"#;
-        assert!(search_error(old).contains("endpoint"));
-        assert!(!search_error(old).contains("XTRACTOR_ERROR_JSON"));
-        assert!(!search_error(old).contains("888"));
+    fn search_errors_distinguish_endpoint_from_auth_and_rate_limit() {
+        use crate::extractor::ExtractError;
+        let mut missing = ExtractError::new(ErrorKind::UserNotFound, "X returned HTTP 404");
+        missing.status_code = Some(404);
+        missing.retry_after_seconds = Some(888);
+        let missing = search_error(&FetchError::X(missing));
+        assert!(missing.contains("search is unavailable"));
+        assert!(!missing.contains("888"));
         assert!(
-            search_error(r#"XTRACTOR_ERROR_JSON:{"kind":"auth_invalid","message":"expired"}"#)
-                .contains("auth_token")
+            search_error(&FetchError::X(ExtractError::new(
+                ErrorKind::AuthInvalid,
+                "expired"
+            )))
+            .contains("auth_token")
         );
-        assert!(
-            search_error(r#"XTRACTOR_ERROR_JSON:{"kind":"rate_limited","retry_after_seconds":5}"#)
-                .contains("5s")
+        let mut limited = ExtractError::new(ErrorKind::RateLimited, "limited");
+        limited.retry_after_seconds = Some(5);
+        assert!(search_error(&FetchError::X(limited)).contains("5s"));
+        assert_eq!(
+            search_error(&FetchError::Cancelled),
+            "Account search cancelled."
         );
     }
     #[test]
@@ -337,7 +349,7 @@ error: user_not_found: http 404:"#;
         assert!(
             rows(&serde_json::json!({"tweets":[]}))
                 .unwrap_err()
-                .contains("updated xtractor")
+                .contains("unexpected format")
         );
     }
 }
