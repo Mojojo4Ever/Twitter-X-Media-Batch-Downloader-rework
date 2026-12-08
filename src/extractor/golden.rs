@@ -52,14 +52,15 @@ fn outcome<T: serde::Serialize>(result: super::error::Result<T>) -> Value {
 #[test]
 fn golden_account() {
     let body = fixture("user.json");
-    let user = &body["data"]["user"]["result"];
+    let user = parse::tests::user(&body["data"]["user"]["result"]);
     check(
         "account",
         json!({
-            "profile": outcome(parse::account(user, false)),
-            "search": outcome(parse::account(user, true)),
+            "profile": outcome(parse::profile(&body)),
+            "search": outcome(parse::tests::account(&user, true)),
         }),
     );
+    assert_eq!(parse::profile_id(&body), "783214");
 }
 
 #[test]
@@ -67,16 +68,20 @@ fn golden_account_edge_cases() {
     let users = fixture("users_edge.json");
     let mut output = serde_json::Map::new();
     for (name, user) in users.as_object().unwrap() {
+        let user = parse::tests::user(user);
         output.insert(
             format!("{name}/profile"),
-            outcome(parse::account(user, false)),
+            outcome(parse::tests::account(&user, false)),
         );
         output.insert(
             format!("{name}/search"),
-            outcome(parse::account(user, true)),
+            outcome(parse::tests::account(&user, true)),
         );
     }
-    output.insert("null".into(), outcome(parse::account(&Value::Null, false)));
+    output.insert(
+        "null".into(),
+        outcome(parse::profile(&json!({"data": {"user": {"result": null}}}))),
+    );
     check("account_edge_cases", Value::Object(output));
 }
 

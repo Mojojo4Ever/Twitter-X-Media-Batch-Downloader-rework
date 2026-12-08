@@ -1,7 +1,6 @@
 use super::{
     error::{ErrorKind, ExtractError, Result},
     operations::{self, Catalog, Operation},
-    parse::string,
     signer::Signer,
 };
 use reqwest::{
@@ -280,7 +279,7 @@ impl Session {
                 json!({"withAuxiliaryUserLabels":true}),
             )
             .await?;
-        if !string(&body["data"]["user"]["result"]["rest_id"]).is_empty() {
+        if !super::parse::profile_id(&body).is_empty() {
             if self.lookups.len() >= 128 {
                 self.lookups.clear();
             }
@@ -331,7 +330,7 @@ impl Session {
                 json!({}),
             )
             .await?;
-        if string(&body["data"]["user"]["result"]["rest_id"]) != id {
+        if super::parse::profile_id(&body) != id {
             return Err(ExtractError::other(
                 "Could not resolve the signed-in account's user ID",
             ));
@@ -490,11 +489,15 @@ fn search_error(mut error: ExtractError) -> ExtractError {
     error
 }
 pub(super) fn classify_errors(body: &Value) -> Option<(ErrorKind, String)> {
-    let errors = body["errors"].as_array().filter(|v| !v.is_empty())?;
-    for error in errors {
-        let message = string(&error["message"]);
-        let lower = message.to_ascii_lowercase();
-        let code = error["code"].as_u64().unwrap_or_default();
+    let errors = super::loose::read::<super::x::Errors>(body).errors;
+    let message = |error: &super::x::Error| error.message.as_str().chars().take(400).collect();
+    for error in errors.iter() {
+        let lower = error.message.as_str().to_ascii_lowercase();
+        let code = if error.code.numeric {
+            error.code.value
+        } else {
+            0
+        };
         let kind = if lower.contains("could not authenticate") || [32, 89, 215].contains(&code) {
             ErrorKind::AuthInvalid
         } else if lower.contains("account is temporarily locked")
@@ -506,17 +509,14 @@ pub(super) fn classify_errors(body: &Value) -> Option<(ErrorKind, String)> {
             ErrorKind::UserSuspended
         } else if lower.contains("rate limit") || code == 88 {
             ErrorKind::RateLimited
-        } else if lower.starts_with("timeout") || error["source"] == "Server" {
+        } else if lower.starts_with("timeout") || error.source == "Server" {
             ErrorKind::ServerTransient
         } else {
             continue;
         };
-        return Some((kind, message.chars().take(400).collect()));
+        return Some((kind, message(error)));
     }
-    Some((
-        ErrorKind::Other,
-        string(&errors[0]["message"]).chars().take(400).collect(),
-    ))
+    Some((ErrorKind::Other, message(errors.first()?)))
 }
 fn profile_features() -> Value {
     json!({"hidden_profile_subscriptions_enabled":true,"payments_enabled":false,"rweb_xchat_enabled":false,
