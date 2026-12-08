@@ -12,7 +12,8 @@ pub fn register(app: &AppWindow) {
         };
         if app.get_is_busy()
             || app.get_history_busy()
-            || app.get_tool_update_busy()            || app.get_ffmpeg_busy()
+            || app.get_tool_update_busy()
+            || app.get_ffmpeg_busy()
         {
             return false;
         }
@@ -36,7 +37,8 @@ pub fn register(app: &AppWindow) {
             || app.get_is_busy()
             || app.get_history_busy()
             || app.get_tool_update_busy()
-            || app.get_ffmpeg_busy()        {
+            || app.get_ffmpeg_busy()
+        {
             return;
         }
         cancel.store(false, Ordering::Relaxed);

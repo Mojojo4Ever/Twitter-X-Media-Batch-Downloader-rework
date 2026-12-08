@@ -17,3 +17,7 @@ pub(crate) use ui::runtime::AppWindow;
 pub use ui::runtime::PlatformError;
 pub(crate) use ui::runtime::state::*;
 pub(crate) const APP_ID: &str = "twitterxmediabatchdownloader";
+/// This build's GitHub repository, from `repository` in Cargo.toml.
+pub(crate) const REPOSITORY_URL: &str = env!("CARGO_PKG_REPOSITORY");
+/// The repository's releases page, where update notices send people.
+pub(crate) const RELEASES_URL: &str = concat!(env!("CARGO_PKG_REPOSITORY"), "/releases");

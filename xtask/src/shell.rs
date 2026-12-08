@@ -25,7 +25,11 @@ pub trait Shell {
 pub struct System;
 
 fn describe(command: &Cmd) -> String {
-    command.iter().map(|arg| arg.to_string_lossy()).collect::<Vec<_>>().join(" ")
+    command
+        .iter()
+        .map(|arg| arg.to_string_lossy())
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 impl Shell for System {
@@ -67,7 +71,10 @@ pub struct Fake<F> {
 #[cfg(test)]
 impl<F: FnMut(&[String]) -> Result<String>> Fake<F> {
     pub fn new(handler: F) -> Self {
-        Self { commands: Vec::new(), handler }
+        Self {
+            commands: Vec::new(),
+            handler,
+        }
     }
 }
 
@@ -78,8 +85,10 @@ impl<F: FnMut(&[String]) -> Result<String>> Shell for Fake<F> {
     }
 
     fn output(&mut self, command: Cmd) -> Result<String> {
-        let command: Vec<String> =
-            command.iter().map(|arg| arg.to_string_lossy().into_owned()).collect();
+        let command: Vec<String> = command
+            .iter()
+            .map(|arg| arg.to_string_lossy().into_owned())
+            .collect();
         self.commands.push(command.clone());
         (self.handler)(&command)
     }

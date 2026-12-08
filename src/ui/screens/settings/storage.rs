@@ -420,9 +420,7 @@ impl Desktop {
                         )
                         .clicked()
                     {
-                        this.app.invoke_open_link(
-                            "https://github.com/afkarxyz/Twitter-X-Media-Batch-Downloader".into(),
-                        );
+                        this.app.invoke_open_link(crate::REPOSITORY_URL.into());
                     }
                     if this
                         .setting_icon(ui, Icon::Globe, "twitterdl.app", appearance::CONTROL_HEIGHT)

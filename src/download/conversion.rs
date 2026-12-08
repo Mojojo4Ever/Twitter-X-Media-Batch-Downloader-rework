@@ -289,9 +289,7 @@ pub(crate) fn register_with_persistence(
         let Some(app) = context.ui.upgrade() else {
             return;
         };
-        if app.get_is_busy()
-            || app.get_history_busy()
-            || app.get_ffmpeg_busy()        {
+        if app.get_is_busy() || app.get_history_busy() || app.get_ffmpeg_busy() {
             return;
         }
         let id = app.get_download_batch_id();

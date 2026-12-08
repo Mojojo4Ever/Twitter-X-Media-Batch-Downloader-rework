@@ -156,7 +156,8 @@ pub fn register(
         };
         if app.get_is_busy()
             || app.get_history_busy()
-            || app.get_tool_update_busy()            || app.get_ffmpeg_busy()
+            || app.get_tool_update_busy()
+            || app.get_ffmpeg_busy()
         {
             return;
         }

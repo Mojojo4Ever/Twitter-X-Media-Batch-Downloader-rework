@@ -236,7 +236,7 @@ async fn library_refetch_and_redownload_stay_out_of_home_and_survive_cleared_fet
                     .set_read_timeout(Some(Duration::from_secs(3)))
                     .unwrap();
                 let mut request = [0; 4096];
-                stream.read(&mut request).unwrap();
+                let _request_len = stream.read(&mut request).unwrap();
                 write!(stream, "HTTP/1.1 200 OK\r\nContent-Type: image/png\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", bytes.len()).unwrap();
                 stream.write_all(bytes).unwrap();
                 return;
@@ -457,14 +457,14 @@ async fn library_download_progress_tracks_the_queue_and_does_not_reset_for_the_n
         let server = tokio::spawn(async move {
             let (mut first, _) = listener.accept().await.unwrap();
             let mut request = [0; 4096];
-            first.read(&mut request).await.unwrap();
+            let _request_len = first.read(&mut request).await.unwrap();
             first
                 .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 4\r\nConnection: close\r\n\r\nDATA")
                 .await
                 .unwrap();
             drop(first);
             let (mut second, _) = listener.accept().await.unwrap();
-            second.read(&mut request).await.unwrap();
+            let _request_len = second.read(&mut request).await.unwrap();
             second
                 .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 4\r\nConnection: close\r\n\r\nDA")
                 .await
@@ -643,7 +643,7 @@ async fn selected_files_are_downloaded_again_in_place_and_deleted_from_disk() {
             if let Ok((mut stream, _)) = listener.accept() {
                 stream.set_nonblocking(false).unwrap();
                 let mut request = [0; 4096];
-                stream.read(&mut request).unwrap();
+                let _request_len = stream.read(&mut request).unwrap();
                 write!(stream, "HTTP/1.1 200 OK\r\nContent-Type: image/png\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", bytes.len()).unwrap();
                 stream.write_all(bytes).unwrap();
                 return;

@@ -27,7 +27,11 @@ pub struct Record {
 
 impl Record {
     pub fn new(name: &str, code: &[u8; 4], data: Data) -> Self {
-        Self { name: name.into(), code: *code, data }
+        Self {
+            name: name.into(),
+            code: *code,
+            data,
+        }
     }
 
     /// An icon position in Finder's `Iloc` format.
@@ -48,7 +52,10 @@ impl Record {
 }
 
 pub fn find<'a>(records: &'a [Record], name: &str, code: &[u8; 4]) -> Option<&'a Data> {
-    records.iter().find(|record| record.name == name && &record.code == code).map(|record| &record.data)
+    records
+        .iter()
+        .find(|record| record.name == name && &record.code == code)
+        .map(|record| &record.data)
 }
 
 pub fn icon_location(records: &[Record], name: &str) -> Option<(u32, u32)> {
@@ -63,7 +70,10 @@ pub fn icon_location(records: &[Record], name: &str) -> Option<(u32, u32)> {
 
 pub fn plist(records: &[Record], name: &str, code: &[u8; 4]) -> Result<plist::Dictionary> {
     let Some(Data::Blob(blob)) = find(records, name, code) else {
-        bail!("{name} has no {} property list", String::from_utf8_lossy(code));
+        bail!(
+            "{name} has no {} property list",
+            String::from_utf8_lossy(code)
+        );
     };
     plist::Value::from_reader(std::io::Cursor::new(blob))?
         .into_dictionary()
@@ -80,7 +90,9 @@ const LEAF_LOG: u32 = 12;
 const HEADER_LOG: u32 = 5;
 const PAGE_SIZE: u32 = 0x1000;
 // Unused header bytes, copied from Finder.
-const HEADER_TAIL: [u8; 16] = [0, 0, 0x10, 0x0C, 0, 0, 0, 0x87, 0, 0, 0x20, 0x0B, 0, 0, 0, 0];
+const HEADER_TAIL: [u8; 16] = [
+    0, 0, 0x10, 0x0C, 0, 0, 0, 0x87, 0, 0, 0x20, 0x0B, 0, 0, 0, 0,
+];
 
 fn put(out: &mut Vec<u8>, value: u32) {
     out.extend(value.to_be_bytes());
@@ -124,7 +136,11 @@ fn write_record(out: &mut Vec<u8>, record: &Record) {
             put_utf16(out, value);
         }
         Data::Comp(value) | Data::Dutc(value) => {
-            out.extend(if matches!(record.data, Data::Comp(_)) { b"comp" } else { b"dutc" });
+            out.extend(if matches!(record.data, Data::Comp(_)) {
+                b"comp"
+            } else {
+                b"dutc"
+            });
             out.extend(value.to_be_bytes());
         }
     }
@@ -134,11 +150,17 @@ fn write_record(out: &mut Vec<u8>, record: &Record) {
 /// allocated blocks as (offset, log2 size).
 fn free_lists(used: &[(u32, u32)]) -> Vec<Vec<u32>> {
     fn visit(offset: u64, log: u32, used: &[(u32, u32)], lists: &mut [Vec<u32>]) {
-        if used.iter().any(|&(o, l)| u64::from(o) == offset && l == log) {
+        if used
+            .iter()
+            .any(|&(o, l)| u64::from(o) == offset && l == log)
+        {
             return;
         }
         let end = offset + (1 << log);
-        if !used.iter().any(|&(o, _)| (offset..end).contains(&u64::from(o))) {
+        if !used
+            .iter()
+            .any(|&(o, _)| (offset..end).contains(&u64::from(o)))
+        {
             lists[log as usize].push(offset as u32);
             return;
         }
@@ -161,19 +183,29 @@ pub fn encode(mut records: Vec<Record>) -> Result<Vec<u8>> {
     for record in &records {
         write_record(&mut leaf, record);
     }
-    ensure!(leaf.len() <= 1 << LEAF_LOG, "Finder settings do not fit in one B-tree node");
+    ensure!(
+        leaf.len() <= 1 << LEAF_LOG,
+        "Finder settings do not fit in one B-tree node"
+    );
 
     let mut dsdb = Vec::new();
     for value in [2, 0, records.len() as u32, 1, PAGE_SIZE] {
         put(&mut dsdb, value); // root node block, levels, records, nodes, page size
     }
 
-    let blocks = [(ROOT_OFFSET, ROOT_LOG), (DSDB_OFFSET, DSDB_LOG), (LEAF_OFFSET, LEAF_LOG)];
+    let blocks = [
+        (ROOT_OFFSET, ROOT_LOG),
+        (DSDB_OFFSET, DSDB_LOG),
+        (LEAF_OFFSET, LEAF_LOG),
+    ];
     let mut root = Vec::new();
     put(&mut root, blocks.len() as u32);
     put(&mut root, 0);
     for slot in 0..256 {
-        put(&mut root, blocks.get(slot).map_or(0, |&(offset, log)| offset | log));
+        put(
+            &mut root,
+            blocks.get(slot).map_or(0, |&(offset, log)| offset | log),
+        );
     }
     put(&mut root, 1);
     root.push(4);
@@ -187,7 +219,10 @@ pub fn encode(mut records: Vec<Record>) -> Result<Vec<u8>> {
             put(&mut root, offset);
         }
     }
-    ensure!(root.len() <= 1 << ROOT_LOG, "Allocator root block overflowed");
+    ensure!(
+        root.len() <= 1 << ROOT_LOG,
+        "Allocator root block overflowed"
+    );
 
     let mut file = vec![0; 4 + (LEAF_OFFSET as usize) + (1 << LEAF_LOG)];
     let mut header = Vec::new();
@@ -198,7 +233,11 @@ pub fn encode(mut records: Vec<Record>) -> Result<Vec<u8>> {
     }
     header.extend(HEADER_TAIL);
     file[..header.len()].copy_from_slice(&header);
-    for (offset, block) in [(ROOT_OFFSET, &root), (DSDB_OFFSET, &dsdb), (LEAF_OFFSET, &leaf)] {
+    for (offset, block) in [
+        (ROOT_OFFSET, &root),
+        (DSDB_OFFSET, &dsdb),
+        (LEAF_OFFSET, &leaf),
+    ] {
         let start = 4 + offset as usize;
         file[start..start + block.len()].copy_from_slice(block);
     }
@@ -212,12 +251,21 @@ struct Reader<'a> {
 
 impl<'a> Reader<'a> {
     fn at(bytes: &'a [u8], offset: u32) -> Self {
-        Self { bytes, at: 4 + offset as usize }
+        Self {
+            bytes,
+            at: 4 + offset as usize,
+        }
     }
 
     fn take(&mut self, length: usize) -> Result<&'a [u8]> {
-        let end = self.at.checked_add(length).filter(|&end| end <= self.bytes.len());
-        let slice = self.bytes.get(self.at..end.context("Truncated .DS_Store")?).context("Truncated .DS_Store")?;
+        let end = self
+            .at
+            .checked_add(length)
+            .filter(|&end| end <= self.bytes.len());
+        let slice = self
+            .bytes
+            .get(self.at..end.context("Truncated .DS_Store")?)
+            .context("Truncated .DS_Store")?;
         self.at += length;
         Ok(slice)
     }
@@ -232,8 +280,13 @@ impl<'a> Reader<'a> {
 
     fn utf16(&mut self) -> Result<String> {
         let length = self.u32()? as usize;
-        let units: Vec<u16> =
-            self.take(length * 2)?.as_chunks::<2>().0.iter().map(|&pair| u16::from_be_bytes(pair)).collect();
+        let units: Vec<u16> = self
+            .take(length * 2)?
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|&pair| u16::from_be_bytes(pair))
+            .collect();
         Ok(String::from_utf16(&units)?)
     }
 
@@ -252,13 +305,22 @@ impl<'a> Reader<'a> {
             b"ustr" => Data::Ustr(self.utf16()?),
             b"comp" => Data::Comp(u64::from_be_bytes(self.take(8)?.try_into()?)),
             b"dutc" => Data::Dutc(u64::from_be_bytes(self.take(8)?.try_into()?)),
-            other => bail!("Unknown .DS_Store value type {}", String::from_utf8_lossy(other)),
+            other => bail!(
+                "Unknown .DS_Store value type {}",
+                String::from_utf8_lossy(other)
+            ),
         };
         Ok(Record { name, code, data })
     }
 }
 
-fn read_node(bytes: &[u8], blocks: &[u32], id: u32, depth: u32, out: &mut Vec<Record>) -> Result<()> {
+fn read_node(
+    bytes: &[u8],
+    blocks: &[u32],
+    id: u32,
+    depth: u32,
+    out: &mut Vec<Record>,
+) -> Result<()> {
     ensure!(depth < 32, "Corrupt .DS_Store tree");
     let address = *blocks.get(id as usize).context("Missing .DS_Store block")?;
     let mut reader = Reader::at(bytes, address & !0x1F);
@@ -279,7 +341,10 @@ fn read_node(bytes: &[u8], blocks: &[u32], id: u32, depth: u32, out: &mut Vec<Re
 
 /// Parses every record of a `.DS_Store` file.
 pub fn decode(bytes: &[u8]) -> Result<Vec<Record>> {
-    ensure!(bytes.len() >= 36 && bytes[..4] == [0, 0, 0, 1] && &bytes[4..8] == b"Bud1", "Not a .DS_Store file");
+    ensure!(
+        bytes.len() >= 36 && bytes[..4] == [0, 0, 0, 1] && &bytes[4..8] == b"Bud1",
+        "Not a .DS_Store file"
+    );
     let mut header = Reader { bytes, at: 8 };
     let root_offset = header.u32()?;
     let mut root = Reader::at(bytes, root_offset);
@@ -297,7 +362,9 @@ pub fn decode(bytes: &[u8]) -> Result<Vec<Record>> {
             tree = Some(block);
         }
     }
-    let tree = *blocks.get(tree.context("No DSDB tree")? as usize).context("Missing DSDB block")?;
+    let tree = *blocks
+        .get(tree.context("No DSDB tree")? as usize)
+        .context("Missing DSDB block")?;
     let node = Reader::at(bytes, tree & !0x1F).u32()?;
     let mut records = Vec::new();
     read_node(bytes, &blocks, node, 0, &mut records)?;
@@ -310,9 +377,15 @@ mod tests {
 
     #[test]
     fn free_and_used_blocks_cover_the_address_space_exactly_once() {
-        let used = [(0, HEADER_LOG), (ROOT_OFFSET, ROOT_LOG), (DSDB_OFFSET, DSDB_LOG), (LEAF_OFFSET, LEAF_LOG)];
+        let used = [
+            (0, HEADER_LOG),
+            (ROOT_OFFSET, ROOT_LOG),
+            (DSDB_OFFSET, DSDB_LOG),
+            (LEAF_OFFSET, LEAF_LOG),
+        ];
         let lists = free_lists(&used);
-        let mut spans: Vec<(u64, u64)> = used.iter().map(|&(o, l)| (u64::from(o), 1 << l)).collect();
+        let mut spans: Vec<(u64, u64)> =
+            used.iter().map(|&(o, l)| (u64::from(o), 1 << l)).collect();
         for (log, list) in lists.iter().enumerate() {
             spans.extend(list.iter().map(|&offset| (u64::from(offset), 1 << log)));
         }
@@ -344,13 +417,23 @@ mod tests {
         let names: Vec<_> = decoded.iter().map(|r| (r.name.as_str(), r.code)).collect();
         assert_eq!(
             names,
-            [(".", *b"icvl"), (".", *b"icvp"), (".", *b"vSrn"), ("applications", *b"Iloc"), ("b", *b"ustr"), ("Zeta", *b"Iloc")]
+            [
+                (".", *b"icvl"),
+                (".", *b"icvp"),
+                (".", *b"vSrn"),
+                ("applications", *b"Iloc"),
+                ("b", *b"ustr"),
+                ("Zeta", *b"Iloc")
+            ]
         );
         for record in &records {
             assert!(decoded.contains(record));
         }
         assert_eq!(icon_location(&decoded, "applications"), Some((528, 236)));
-        assert_eq!(plist(&decoded, ".", b"icvp").unwrap()["iconSize"].as_real(), Some(112.0));
+        assert_eq!(
+            plist(&decoded, ".", b"icvp").unwrap()["iconSize"].as_real(),
+            Some(112.0)
+        );
     }
 
     #[test]

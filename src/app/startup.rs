@@ -77,7 +77,7 @@ pub async fn run() -> Result<(), crate::ui::runtime::PlatformError> {
         })
         .ok();
     i18n::initialize();
-    let settings = downloader::load_settings();
+    let (settings, settings_problem) = downloader::load_settings();
     auth_tokens::initialize(&settings);
     let proxy_error = network_proxy::configure(&settings.proxy_url).err();
     network_timeouts::configure(settings.fetch_timeout_secs, settings.http_timeout_secs);
@@ -96,6 +96,12 @@ pub async fn run() -> Result<(), crate::ui::runtime::PlatformError> {
     app.set_proxy_url(settings.proxy_url.clone());
     if let Some(error) = proxy_error {
         app.set_proxy_error(error.into());
+    }
+    if let Some(message) = settings_problem {
+        // Queued so the toast and its timer start once the window is running.
+        let _ = app
+            .as_weak()
+            .upgrade_in_event_loop(move |app| show_toast(&app, message, "error"));
     }
     let _log_monitor = log_viewer::register(&app, directory.join("logs"));
     {

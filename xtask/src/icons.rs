@@ -26,7 +26,11 @@ pub fn validate_source(root: &Path) -> Result<PathBuf> {
             if let Some(name) = layer.get("image-name") {
                 references.push(name.as_str().context("Icon layer image name is not text")?);
             }
-            for variant in layer["image-name-specializations"].as_array().into_iter().flatten() {
+            for variant in layer["image-name-specializations"]
+                .as_array()
+                .into_iter()
+                .flatten()
+            {
                 if let Some(name) = variant["value"].as_str() {
                     references.push(name);
                 }
@@ -98,7 +102,9 @@ pub fn build(
             let filename = format!("icon_{size}x{size}{suffix}.png");
             let raster = iconset.join(&filename);
             let pixels = (size * scale).to_string();
-            shell.run(cmd!["sips", "-z", &pixels, &pixels, &fallback, "--out", &raster])?;
+            shell.run(cmd![
+                "sips", "-z", &pixels, &pixels, &fallback, "--out", &raster
+            ])?;
             fs::copy(&raster, appicons.join(&filename))?;
             images.push(json!({
                 "idiom": "mac",
@@ -109,9 +115,22 @@ pub fn build(
         }
     }
     let info = json!({"author": "xcode", "version": 1});
-    fs::write(catalog.join("Contents.json"), json!({"info": info}).to_string())?;
-    fs::write(appicons.join("Contents.json"), json!({"images": images, "info": info}).to_string())?;
-    shell.run(cmd!["iconutil", "-c", "icns", &iconset, "-o", &resources.join("AppIcon.icns")])?;
+    fs::write(
+        catalog.join("Contents.json"),
+        json!({"info": info}).to_string(),
+    )?;
+    fs::write(
+        appicons.join("Contents.json"),
+        json!({"images": images, "info": info}).to_string(),
+    )?;
+    shell.run(cmd![
+        "iconutil",
+        "-c",
+        "icns",
+        &iconset,
+        "-o",
+        &resources.join("AppIcon.icns")
+    ])?;
     let compiled = work.join("compiled-icons");
     fs::create_dir(&compiled)?;
     shell.run(cmd![
@@ -128,7 +147,10 @@ pub fn build(
         "--enable-icon-stack-fallback-generation=disabled",
         "--include-all-app-icons",
         &format!("--app-icon={ICON_NAME}"),
-        &flag("--output-partial-info-plist=", &work.join("icon-info.plist")),
+        &flag(
+            "--output-partial-info-plist=",
+            &work.join("icon-info.plist")
+        ),
         &flag("--compile=", &compiled),
         &catalog,
         &project,
@@ -138,14 +160,21 @@ pub fn build(
         bail!("actool did not produce the adaptive icon catalog; Xcode 26 or newer is required");
     }
     fs::copy(&car, resources.join("Assets.car"))?;
-    Ok(BTreeMap::from([("CFBundleIconFile", "AppIcon"), ("CFBundleIconName", ICON_NAME)]))
+    Ok(BTreeMap::from([
+        ("CFBundleIconFile", "AppIcon"),
+        ("CFBundleIconName", ICON_NAME),
+    ]))
 }
 
 pub fn run(resources: &Path, work: &Path, plist_path: &Path) -> Result<()> {
     let mut info = plist::Value::from_file(plist_path)?
         .into_dictionary()
         .context("Info.plist is not a dictionary")?;
-    if info.get("LSMinimumSystemVersion").and_then(plist::Value::as_string) != Some(MINIMUM_TARGET) {
+    if info
+        .get("LSMinimumSystemVersion")
+        .and_then(plist::Value::as_string)
+        != Some(MINIMUM_TARGET)
+    {
         bail!("Icon deployment target must match the app's existing macOS minimum");
     }
     for (key, value) in build(&mut System, crate::root(), resources, work)? {
@@ -191,7 +220,10 @@ mod tests {
         )
         .unwrap();
         let source = validate_source(crate::root()).unwrap();
-        assert_eq!(source.file_name().unwrap().to_str(), manifest["project"].as_str());
+        assert_eq!(
+            source.file_name().unwrap().to_str(),
+            manifest["project"].as_str()
+        );
         let digests = manifest["sha256"].as_object().unwrap();
         let mut found = BTreeSet::new();
         files(&source, &source, &mut found);
@@ -219,7 +251,13 @@ mod tests {
     fn older_xcode_cannot_silently_produce_a_static_only_release() {
         let directory = tempfile::tempdir().unwrap();
         let mut shell = Fake::new(|_: &[String]| Ok("Xcode 16.4\nBuild version fixture".into()));
-        let error = build(&mut shell, crate::root(), directory.path(), directory.path()).unwrap_err();
+        let error = build(
+            &mut shell,
+            crate::root(),
+            directory.path(),
+            directory.path(),
+        )
+        .unwrap_err();
         assert!(error.to_string().contains("Xcode 26"));
         assert_eq!(shell.commands, [["xcodebuild", "-version"]]);
     }
@@ -244,7 +282,11 @@ mod tests {
                     let entries = entries["images"].as_array().unwrap();
                     assert_eq!(entries.len(), 10);
                     assert!(entries.iter().all(|entry| entry["idiom"] == "mac"));
-                    assert!(command.iter().any(|arg| arg == "--minimum-deployment-target=11.0"));
+                    assert!(
+                        command
+                            .iter()
+                            .any(|arg| arg == "--minimum-deployment-target=11.0")
+                    );
                     assert!(command.iter().any(|arg| arg == "--app-icon=AppIcon"));
                     assert_eq!(command.last().unwrap(), &expected_project);
                     fs::write(&compiled, "fixture compiled catalog")?;
@@ -256,9 +298,15 @@ mod tests {
         let info = build(&mut shell, crate::root(), &resources, &work).unwrap();
         assert_eq!(
             info,
-            BTreeMap::from([("CFBundleIconFile", "AppIcon"), ("CFBundleIconName", "AppIcon")])
+            BTreeMap::from([
+                ("CFBundleIconFile", "AppIcon"),
+                ("CFBundleIconName", "AppIcon")
+            ])
         );
-        assert_eq!(fs::read(resources.join("Assets.car")).unwrap(), b"fixture compiled catalog");
+        assert_eq!(
+            fs::read(resources.join("Assets.car")).unwrap(),
+            b"fixture compiled catalog"
+        );
         assert!(resources.join("AppIcon.icns").is_file());
         let original = validate_source(crate::root()).unwrap();
         assert_eq!(

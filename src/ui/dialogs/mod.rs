@@ -131,10 +131,7 @@ impl Desktop {
                     )
                     .clicked()
                 {
-                    app.invoke_open_link(
-                        "https://github.com/afkarxyz/Twitter-X-Media-Batch-Downloader/releases"
-                            .into(),
-                    );
+                    app.invoke_open_link(crate::RELEASES_URL.into());
                     close = true;
                 }
             });

@@ -18,8 +18,7 @@ concurrency:
 
 env:
   CARGO_TERM_COLOR: always
-  # rust-toolchain.toml pins the Windows MSVC host for local development;
-  # every runner builds with the stable toolchain for its own host instead.
+  # Every runner builds with the stable toolchain for its own host.
   RUSTUP_TOOLCHAIN: stable
   BIN: TwitterXMediaBatchDownloader
   # Matches the app ID used for the Wayland window and the desktop entry.

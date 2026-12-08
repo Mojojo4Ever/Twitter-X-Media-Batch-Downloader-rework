@@ -5,6 +5,8 @@ edition = "2024"
 rust-version = "1.98"
 description = "Downloads original-quality images and videos from Twitter/X accounts."
 license = "GPL-3.0-only"
+# Update checks and the app's GitHub links read this (CARGO_PKG_REPOSITORY).
+repository = "https://github.com/Mojojo4Ever/Twitter-X-Media-Batch-Downloader-rework"
 
 # `cargo build` at the root still builds only the app; xtask holds the
 # release packaging tools and runs with `cargo xtask <command>`.
